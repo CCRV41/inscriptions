@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Import initial Excel → Firebase (CCRV41)</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- Bibliothèque SheetJS pour lire directement le fichier .xlsx -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <header class="club-header">
+    <div class="header-inner">
+      <div class="club-title">
+        <span class="badge-ffvelo">CCRV41</span>
+        <div>
+          <h1>Importation initiale des anciens adhérents</h1>
+          <p>Chargement de « Prise de licence 2027.xlsx » dans Firebase Firestore</p>
+        </div>
+      </div>
+      <a href="admin.html" class="btn btn-outline" style="text-decoration:none;">← Retour Admin</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="form-page active">
+      <h2>Importer votre fichier Excel dans Firebase</h2>
+      <p class="subtitle">
+        Sélectionnez votre fichier <strong>Prise de licence 2027.xlsx</strong>. L'outil va préparer automatiquement les 73 fiches (normalisation des noms, e-mails, dates de naissance au format web et pré-sélection EFV).
+      </p>
+
+      <div class="card-section">
+        <label for="excelFile">1. Choisissez le fichier Excel (.xlsx) :</label>
+        <input type="file" id="excelFile" accept=".xlsx,.xls" />
+      </div>
+
+      <div id="previewBox" class="card-section hidden">
+        <legend>2. Aperçu avant envoi vers Firebase</legend>
+        <p id="previewSummary" style="font-weight:600; color:var(--primary);"></p>
+        <div class="table-responsive" style="max-height: 260px; overflow-y: auto;">
+          <table class="pricing-table">
+            <thead>
+              <tr>
+                <th>Licence</th>
+                <th>Nom</th>
+                <th>Prénom</th>
+                <th>Naissance</th>
+                <th>E-mail</th>
+                <th>Téléphone</th>
+                <th>Activité déduite</th>
+              </tr>
+            </thead>
+            <tbody id="previewBody"></tbody>
+          </table>
+        </div>
+
+        <div style="margin-top: 1.25rem;">
+          <button type="button" class="btn btn-success" id="btnStartImport">
+            Envoyer ces adhérents dans Firebase Firestore
+          </button>
+        </div>
+      </div>
+
+      <div id="importLog" class="status-msg" style="margin-top:1rem;"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore,
+      doc,
+      writeBatch,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    // ========================================================================
+    // COLLEZ ICI LA MÊME CONFIGURATION FIREBASE QUE DANS app.js ET admin.js
+    // ========================================================================
+    const firebaseConfig = {
+      apiKey: "VOTRE_API_KEY",
+      authDomain: "VOTRE_PROJET.firebaseapp.com",
+      projectId: "VOTRE_PROJET_ID",
+      storageBucket: "VOTRE_PROJET.appspot.com",
+      messagingSenderId: "VOTRE_SENDER_ID",
+      appId: "VOTRE_APP_ID"
+    };
+
+    const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
+    let db = null;
+    if (isFirebaseConfigured) {
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+    }
+
+    let preparedMembers = [];
+
+    function normalizeStr(val) {
+      return String(val || "")
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    }
+
+    // Conversion des dates Excel (JJ/MM/AAAA ou numéro de série Excel) vers AAAA-MM-JJ
+    function formatExcelDate(val) {
+      if (!val) return "";
+      if (typeof val === "number") {
+        const utcDays = Math.floor(val - 25569);
+        const dateObj = new Date(utcDays * 86400 * 1000);
+        return dateObj.toISOString().slice(0, 10);
+      }
+      const s = String(val).trim();
+      if (s.includes("/")) {
+        const parts = s.split("/");
+        if (parts.length === 3) {
+          return `${parts[2].padStart(4, "0")}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+        }
+      }
+      return s;
+    }
+
+    // Formatage propre des numéros de téléphone français (ex: 675329351 -> 0675329351)
+    function formatPhone(val) {
+      if (!val) return "";
+      let s = String(val).replace(/\s+/g, "").trim();
+      if (/^[1-9]\d{8}$/.test(s)) s = "0" + s;
+      return s;
+    }
+
+    document.getElementById("excelFile").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        const workbook = XLSX.read(evt.target.result, { type: "array" });
+        const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+
+        preparedMembers = rows
+          .filter((r) => String(r["Nom"] || "").trim() !== "" || String(r["Prénom"] || "").trim() !== "")
+          .map((r) => {
+            const numLicence = String(r["N° Licencié"] || "").trim();
+            const nom = String(r["Nom"] || "").trim();
+            const prenom = String(r["Prénom"] || "").trim();
+            const dateNaissance = formatExcelDate(r["Date de naissance"]);
+            const email = String(r["E-mail"] || "").trim();
+            const telPort = formatPhone(r["N° Portable"]);
+            const telFixe = formatPhone(r["N° Tél"]);
+            const telephone = telPort || telFixe;
+            const libelleLicence = String(r["Libellé licence"] || "").trim();
+            const typeTarif = String(r["Type de tarif"] || "").trim();
+
+            const activites = libelleLicence === "EFV" ? ["EFV à partir de 7 ans"] : [];
+            const id = numLicence
+              ? `lic_${numLicence}`
+              : `${normalizeStr(nom)}_${normalizeStr(prenom)}_${dateNaissance}`;
+
+            return {
+              id,
+              numLicence,
+              nom,
+              nomNormalized: normalizeStr(nom),
+              prenom,
+              prenomNormalized: normalizeStr(prenom),
+              dateNaissance,
+              email,
+              emailNormalized: normalizeStr(email),
+              telephone,
+              activites,
+              libelleLicencePrecedente: libelleLicence,
+              typeTarifPrecedent: typeTarif
+            };
+          });
+
+        document.getElementById("previewSummary").textContent =
+          `${preparedMembers.length} adhérents détectés et prêts pour l'importation.`;
+
+        document.getElementById("previewBody").innerHTML = preparedMembers
+          .map(
+            (m) => `
+            <tr>
+              <td>${m.numLicence || "—"}</td>
+              <td><strong>${m.nom}</strong></td>
+              <td>${m.prenom}</td>
+              <td>${m.dateNaissance || "—"}</td>
+              <td>${m.email || "—"}</td>
+              <td>${m.telephone || "—"}</td>
+              <td>${m.activites.join(", ") || "À choisir par l'adhérent"}</td>
+            </tr>
+          `
+          )
+          .join("");
+
+        document.getElementById("previewBox").classList.remove("hidden");
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById("btnStartImport").addEventListener("click", async () => {
+      const logEl = document.getElementById("importLog");
+      const btn = document.getElementById("btnStartImport");
+
+      if (!isFirebaseConfigured || !db) {
+        logEl.style.color = "#b91c1c";
+        logEl.textContent =
+          "Erreur : vous devez d'abord remplacer VOTRE_API_KEY et les clés Firebase dans import.html (comme dans app.js).";
+        return;
+      }
+
+      btn.disabled = true;
+      logEl.style.color = "#0f4c81";
+      logEl.textContent = "Envoi des 73 fiches vers Firebase en cours...";
+
+      try {
+        // Écriture par lots Firestore (jusqu'à 500 documents par batch)
+        const batch = writeBatch(db);
+        for (const member of preparedMembers) {
+          const ref = doc(db, "adherents", member.id);
+          batch.set(
+            ref,
+            {
+              ...member,
+              importedFromExcel: true,
+              updatedAt: serverTimestamp()
+            },
+            { merge: true }
+          );
+        }
+
+        await batch.commit();
+        logEl.style.color = "#1b7f46";
+        logEl.innerHTML = `✓ Importation terminée avec succès ! <strong>${preparedMembers.length} adhérents</strong> sont désormais enregistrés dans Firebase.<br/>Vous pouvez maintenant supprimer <code>import.html</code> de GitHub par sécurité et tester le renouvellement sur la page d'accueil.`;
+      } catch (err) {
+        console.error(err);
+        logEl.style.color = "#b91c1c";
+        logEl.textContent = "Erreur lors de l'envoi vers Firebase : " + err.message;
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
