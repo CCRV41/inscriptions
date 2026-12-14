@@ -41,10 +41,24 @@
       display: flex;
       gap: 0.65rem;
       flex-wrap: wrap;
+      align-items: center;
       margin-bottom: 1rem;
     }
     .toolbar input, .toolbar select {
       max-width: 280px;
+    }
+    .bulk-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      border-radius: 8px;
+      padding: 0.65rem 0.9rem;
+      margin-bottom: 0.85rem;
+      font-size: 0.88rem;
     }
     .data-table {
       width: 100%;
@@ -66,6 +80,11 @@
       background: #fff;
       border-radius: 4px;
     }
+    .action-group {
+      display: flex;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
     .btn-pdf {
       background: #dc2626;
       color: #fff;
@@ -79,6 +98,35 @@
     }
     .btn-pdf:hover {
       background: #b91c1c;
+    }
+    .btn-delete {
+      background: #fff;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+      border-radius: 6px;
+      padding: 0.45rem 0.7rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-delete:hover {
+      background: #fef2f2;
+      border-color: #dc2626;
+    }
+    .btn-delete-bulk {
+      background: #b91c1c;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.5rem 0.85rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-delete-bulk:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
     .login-box {
       max-width: 420px;
@@ -96,7 +144,7 @@
         <span class="badge-ffvelo">CCRV41</span>
         <div>
           <h1>Espace Bureau — Gestion des inscriptions</h1>
-          <p>Consultation, suivi des paiements, export CSV et PDF Assurance</p>
+          <p>Consultation, suivi des paiements, export CSV, PDF Assurance et suppression</p>
         </div>
       </div>
       <a href="index.html" class="btn btn-outline" style="text-decoration:none;">← Formulaire public</a>
@@ -158,21 +206,31 @@
         </select>
       </div>
 
+      <div class="bulk-bar">
+        <span id="selectedCountLabel">0 ligne(s) sélectionnée(s)</span>
+        <button type="button" class="btn-delete-bulk" id="btnDeleteSelected" disabled>
+          Supprimer la sélection
+        </button>
+      </div>
+
       <div class="table-responsive">
         <table class="data-table">
           <thead>
             <tr>
+              <th style="width:36px; text-align:center;">
+                <input type="checkbox" id="selectAllRows" title="Tout sélectionner" />
+              </th>
               <th>Adhérent</th>
               <th>Licence / Contact</th>
               <th>Type</th>
               <th>Activités & Formule</th>
               <th>Montant / Mode</th>
               <th>Signature</th>
-              <th>Assurance</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="dossiersBody">
-            <tr><td colspan="7">Chargement des dossiers...</td></tr>
+            <tr><td colspan="8">Chargement des dossiers...</td></tr>
           </tbody>
         </table>
       </div>
