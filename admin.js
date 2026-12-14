@@ -14,7 +14,7 @@ const firebaseConfig = {
   projectId: "ccrv41-c150f",
   storageBucket: "ccrv41-c150f.firebasestorage.app",
   messagingSenderId: "576192525543",
-  appId: "1:576192525543:web:f82f0cb3fff046daef9e42"
+  appId: "1:576192525543:web:f82f0cb3fff046daef9e42",
 };
 
 // Mot de passe du bureau (vous pouvez le personnaliser avant mise en ligne)
