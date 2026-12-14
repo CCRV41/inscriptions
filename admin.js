@@ -10,6 +10,8 @@ import {
   orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+console.log("ADMIN.JS CHARGÉ !");
+
 // ============================================================================
 // 1. CONFIGURATION FIREBASE
 // ============================================================================
