@@ -11,21 +11,21 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE (identique à celle de app.js)
+// 1. COPIEZ ICI LE BLOC `firebaseConfig` DEPUIS VOTRE FICHIER `app.js`
 // ============================================================================
 const firebaseConfig = {
-   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
-  authDomain: "ccrv41-c150f.firebaseapp.com",
-  projectId: "ccrv41-c150f",
-  storageBucket: "ccrv41-c150f.firebasestorage.app",
-  messagingSenderId: "576192525543",
-  appId: "1:576192525543:web:f82f0cb3fff046daef9e42"
+  apiKey: "VOTRE_API_KEY",
+  authDomain: "VOTRE_PROJET.firebaseapp.com",
+  projectId: "VOTRE_PROJET_ID",
+  storageBucket: "VOTRE_PROJET.appspot.com",
+  messagingSenderId: "VOTRE_SENDER_ID",
+  appId: "VOTRE_APP_ID"
 };
 
 // ============================================================================
 // 2. MOT DE PASSE DE L'ESPACE BUREAU
 // ============================================================================
-const BUREAU_PASSWORD = "CCRV41-2027";
+const BUREAU_PASSWORD = "CCRV41-BUREAU-2027";
 
 const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
 let db = null;
@@ -81,7 +81,6 @@ async function loadDossiers() {
       allDossiers = JSON.parse(localStorage.getItem("ccrv41_adherents_demo") || "[]");
     }
 
-    // Nettoyage des sélections qui n'existent plus
     const validIds = new Set(allDossiers.map((d) => d.id));
     selectedDocIds = new Set([...selectedDocIds].filter((id) => validIds.has(id)));
 
@@ -205,7 +204,6 @@ function renderTable() {
     })
     .join("");
 
-  // Cases à cocher individuelles
   tbody.querySelectorAll(".row-select").forEach((cb) => {
     cb.addEventListener("change", () => {
       const docId = cb.dataset.docId;
@@ -215,7 +213,6 @@ function renderTable() {
     });
   });
 
-  // Bouton PDF Assurance par ligne
   tbody.querySelectorAll("[data-pdf-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const dossier = list[Number(btn.dataset.pdfIdx)];
@@ -223,7 +220,6 @@ function renderTable() {
     });
   });
 
-  // Bouton Supprimer sur une ligne
   tbody.querySelectorAll("[data-del-id]").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const docId = btn.dataset.delId;
@@ -242,7 +238,6 @@ function renderTable() {
   updateBulkControls(list);
 }
 
-// Sélectionner / désélectionner toutes les lignes affichées
 document.getElementById("selectAllRows").addEventListener("change", (e) => {
   const visibleList = getFilteredDossiers();
   if (e.target.checked) {
@@ -253,7 +248,6 @@ document.getElementById("selectAllRows").addEventListener("change", (e) => {
   renderTable();
 });
 
-// Suppression groupée des lignes cochées
 document.getElementById("btnDeleteSelected").addEventListener("click", async () => {
   const idsToDelete = [...selectedDocIds];
   if (idsToDelete.length === 0) return;
@@ -481,98 +475,4 @@ function generateInsurancePdf(d) {
   pdf.setFontSize(9.5);
   pdf.text("Fait à", 16, 202);
   pdf.setFont("helvetica", "bold");
-  pdf.text(d.faitA || "Saint-Laurent-Nouan", 28, 202);
-  pdf.line(27, 203, 92, 203);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.text("le", 97, 202);
-  pdf.setFont("helvetica", "bold");
-  pdf.text(formatDateFr(d.faitLe), 103, 202);
-  pdf.line(102, 203, 145, 203);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.text("Signature du licencié souscripteur (ou du représentant légal pour le mineur)", 16, 210);
-
-  if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
-    try {
-      pdf.addImage(d.signatureDataUrl, "PNG", 24, 211, 65, 17);
-    } catch (e) {
-      console.warn("Impossible d'insérer l'image de signature :", e);
-    }
-  }
-
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(6.5);
-  pdf.setTextColor(70, 70, 70);
-  const legalText =
-    "Nous vous informons que les données à caractère personnel recueillies sont nécessaires pour la prise en compte de votre adhésion et la gestion de votre contrat d'assurance. Dans ce cadre, ces données peuvent être transmises à l'assureur et peuvent également être communiquées à des experts, à nos conseils, à nos prestataires et sous-traitants. Conformément au RGPD, vous disposez des droits d'accès, de rectification, de limitation du traitement et d'opposition auprès du Délégué à la Protection des Données : AIAC Courtage, 14 rue de Clichy, 75009 PARIS (contact@aiac.fr) ou auprès de la CNIL.";
-  const legalLines = pdf.splitTextToSize(legalText, 186);
-  pdf.text(legalLines, 12, 236);
-
-  pdf.setFontSize(7.5);
-  pdf.text("Notice d'information assurances FFVélo — Page 3/3 (Document généré par CCRV41)", 12, 286);
-
-  const safeNom = (d.nom || "ADHERENT").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-  const safePrenom = (d.prenom || "").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-  pdf.save(`Declaration_Assurance_2027_${safeNom}_${safePrenom}.pdf`);
-}
-
-["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
-  document.getElementById(id).addEventListener("input", renderTable);
-  document.getElementById(id).addEventListener("change", renderTable);
-});
-
-document.getElementById("btnExportCsv").addEventListener("click", () => {
-  const list = getFilteredDossiers();
-  if (list.length === 0) {
-    alert("Aucune donnée à exporter.");
-    return;
-  }
-
-  const headers = [
-    "Type", "Nom", "Prénom", "Date de naissance", "N° Licence", "E-mail", "Téléphone",
-    "Adresse", "Code postal", "Ville", "Activités", "Formule cotisation", "Revue",
-    "Montant total", "Mode paiement", "Braquet", "Honorabilité", "Droit image",
-    "Code/Statuts", "Règlement intérieur", "Comm. coordonnées", "Fait à", "Le"
-  ];
-
-  const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-
-  const rows = list.map((d) => [
-    d.typeInscription,
-    d.nom,
-    d.prenom,
-    d.dateNaissance,
-    d.numLicence,
-    d.email,
-    d.telephone,
-    d.adresse,
-    d.codePostal,
-    d.ville,
-    Array.isArray(d.activites) ? d.activites.join(" / ") : "",
-    d.formuleCotisation,
-    d.abonnementRevue ? "Oui" : "Non",
-    d.montantTotal,
-    d.modePaiement,
-    d.formuleBraquet,
-    d.honorabilite,
-    d.droitImage,
-    d.respectCodeStatuts,
-    d.respectReglement,
-    d.commCoordonnees,
-    d.faitA,
-    d.faitLe
-  ]);
-
-  const csvContent =
-    "\uFEFF" +
-    [headers.map(escapeCsv).join(";"), ...rows.map((r) => r.map(escapeCsv).join(";"))].join("\n");
-
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `CCRV41_inscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-});
+  pdf.text(d.faitA || "Saint-Laurent
