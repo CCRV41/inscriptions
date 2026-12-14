@@ -14,18 +14,18 @@ import {
 // 1. COPIEZ ICI LE BLOC `firebaseConfig` DEPUIS VOTRE FICHIER `app.js`
 // ============================================================================
 const firebaseConfig = {
-  apiKey: "VOTRE_API_KEY",
-  authDomain: "VOTRE_PROJET.firebaseapp.com",
-  projectId: "VOTRE_PROJET_ID",
-  storageBucket: "VOTRE_PROJET.appspot.com",
-  messagingSenderId: "VOTRE_SENDER_ID",
-  appId: "VOTRE_APP_ID"
+  apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
+  authDomain: "ccrv41-c150f.firebaseapp.com",
+  projectId: "ccrv41-c150f",
+  storageBucket: "ccrv41-c150f.firebasestorage.app",
+  messagingSenderId: "576192525543",
+  appId: "1:576192525543:web:f82f0cb3fff046daef9e42",
 };
 
 // ============================================================================
 // 2. MOT DE PASSE DE L'ESPACE BUREAU
 // ============================================================================
-const BUREAU_PASSWORD = "CCRV41-BUREAU-2027";
+const BUREAU_PASSWORD = "CCRV41-2027";
 
 const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
 let db = null;
