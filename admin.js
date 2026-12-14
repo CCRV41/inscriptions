@@ -3,6 +3,9 @@ import {
   getFirestore,
   collection,
   getDocs,
+  doc,
+  deleteDoc,
+  writeBatch,
   query,
   orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -20,9 +23,9 @@ const firebaseConfig = {
 };
 
 // ============================================================================
-// 2. MOT DE PASSE DE L'ESPACE BUREAU (respectez bien la casse / majuscules)
+// 2. MOT DE PASSE DE L'ESPACE BUREAU
 // ============================================================================
-const BUREAU_PASSWORD = "CCRV41-BUREAU-2027";
+const BUREAU_PASSWORD = "CCRV41-2027";
 
 const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
 let db = null;
@@ -32,6 +35,7 @@ if (isFirebaseConfigured) {
 }
 
 let allDossiers = [];
+let selectedDocIds = new Set();
 
 const loginSection = document.getElementById("loginSection");
 const dashboardSection = document.getElementById("dashboardSection");
@@ -66,7 +70,7 @@ async function openDashboard() {
 
 async function loadDossiers() {
   const tbody = document.getElementById("dossiersBody");
-  tbody.innerHTML = '<tr><td colspan="7">Chargement en cours...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8">Chargement en cours...</td></tr>';
 
   try {
     if (isFirebaseConfigured && db) {
@@ -77,10 +81,14 @@ async function loadDossiers() {
       allDossiers = JSON.parse(localStorage.getItem("ccrv41_adherents_demo") || "[]");
     }
 
+    // Nettoyage des sélections qui n'existent plus
+    const validIds = new Set(allDossiers.map((d) => d.id));
+    selectedDocIds = new Set([...selectedDocIds].filter((id) => validIds.has(id)));
+
     renderTable();
   } catch (err) {
     console.error(err);
-    tbody.innerHTML = `<tr><td colspan="7">Erreur de chargement : ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8">Erreur de chargement : ${err.message}</td></tr>`;
   }
 }
 
@@ -113,6 +121,23 @@ function getFilteredDossiers() {
   });
 }
 
+function updateBulkControls(visibleList) {
+  const count = selectedDocIds.size;
+  document.getElementById("selectedCountLabel").textContent = `${count} ligne(s) sélectionnée(s)`;
+  document.getElementById("btnDeleteSelected").disabled = count === 0;
+
+  const selectAllEl = document.getElementById("selectAllRows");
+  if (!visibleList || visibleList.length === 0) {
+    selectAllEl.checked = false;
+    selectAllEl.indeterminate = false;
+    return;
+  }
+
+  const visibleSelected = visibleList.filter((d) => selectedDocIds.has(d.id)).length;
+  selectAllEl.checked = visibleSelected === visibleList.length;
+  selectAllEl.indeterminate = visibleSelected > 0 && visibleSelected < visibleList.length;
+}
+
 function renderTable() {
   const list = getFilteredDossiers();
   const tbody = document.getElementById("dossiersBody");
@@ -126,7 +151,8 @@ function renderTable() {
   document.getElementById("statTotal").textContent = sum.toFixed(2).replace(".", ",") + " €";
 
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7">Aucune inscription trouvée.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8">Aucune inscription trouvée.</td></tr>';
+    updateBulkControls([]);
     return;
   }
 
@@ -136,9 +162,13 @@ function renderTable() {
       const sigImg = d.signatureDataUrl
         ? `<img src="${d.signatureDataUrl}" alt="Signature" class="sig-thumb" />`
         : "—";
+      const checkedAttr = selectedDocIds.has(d.id) ? "checked" : "";
 
       return `
         <tr>
+          <td style="text-align:center;">
+            <input type="checkbox" class="row-select" data-doc-id="${d.id}" ${checkedAttr} />
+          </td>
           <td>
             <strong>${(d.nom || "").toUpperCase()} ${d.prenom || ""}</strong><br/>
             <small>Né(e) le : ${formatDateFr(d.dateNaissance)}</small>
@@ -161,21 +191,108 @@ function renderTable() {
           </td>
           <td>${sigImg}</td>
           <td>
-            <button type="button" class="btn-pdf" data-pdf-idx="${idx}">
-              PDF Assurance
-            </button>
+            <div class="action-group">
+              <button type="button" class="btn-pdf" data-pdf-idx="${idx}">
+                PDF Assurance
+              </button>
+              <button type="button" class="btn-delete" data-del-id="${d.id}">
+                Supprimer
+              </button>
+            </div>
           </td>
         </tr>
       `;
     })
     .join("");
 
+  // Cases à cocher individuelles
+  tbody.querySelectorAll(".row-select").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const docId = cb.dataset.docId;
+      if (cb.checked) selectedDocIds.add(docId);
+      else selectedDocIds.delete(docId);
+      updateBulkControls(list);
+    });
+  });
+
+  // Bouton PDF Assurance par ligne
   tbody.querySelectorAll("[data-pdf-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const dossier = list[Number(btn.dataset.pdfIdx)];
       if (dossier) generateInsurancePdf(dossier);
     });
   });
+
+  // Bouton Supprimer sur une ligne
+  tbody.querySelectorAll("[data-del-id]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const docId = btn.dataset.delId;
+      const target = allDossiers.find((item) => item.id === docId);
+      const label = target
+        ? `${(target.nom || "").toUpperCase()} ${target.prenom || ""}`.trim()
+        : docId;
+
+      if (!confirm(`Supprimer définitivement l'inscription de ${label} ?`)) return;
+
+      btn.disabled = true;
+      await deleteDossiersByIds([docId]);
+    });
+  });
+
+  updateBulkControls(list);
+}
+
+// Sélectionner / désélectionner toutes les lignes affichées
+document.getElementById("selectAllRows").addEventListener("change", (e) => {
+  const visibleList = getFilteredDossiers();
+  if (e.target.checked) {
+    visibleList.forEach((d) => selectedDocIds.add(d.id));
+  } else {
+    visibleList.forEach((d) => selectedDocIds.delete(d.id));
+  }
+  renderTable();
+});
+
+// Suppression groupée des lignes cochées
+document.getElementById("btnDeleteSelected").addEventListener("click", async () => {
+  const idsToDelete = [...selectedDocIds];
+  if (idsToDelete.length === 0) return;
+
+  if (!confirm(`Supprimer définitivement ${idsToDelete.length} inscription(s) sélectionnée(s) ?`)) {
+    return;
+  }
+
+  const bulkBtn = document.getElementById("btnDeleteSelected");
+  bulkBtn.disabled = true;
+  await deleteDossiersByIds(idsToDelete);
+});
+
+async function deleteDossiersByIds(ids) {
+  try {
+    if (isFirebaseConfigured && db) {
+      if (ids.length === 1) {
+        await deleteDoc(doc(db, "inscriptions_2027", ids[0]));
+      } else {
+        const batch = writeBatch(db);
+        ids.forEach((id) => {
+          batch.delete(doc(db, "inscriptions_2027", id));
+        });
+        await batch.commit();
+      }
+    } else {
+      const idSet = new Set(ids);
+      const remaining = allDossiers.filter((d) => !idSet.has(d.id));
+      localStorage.setItem("ccrv41_adherents_demo", JSON.stringify(remaining));
+    }
+
+    ids.forEach((id) => selectedDocIds.delete(id));
+    allDossiers = allDossiers.filter((d) => !ids.includes(d.id));
+    renderTable();
+  } catch (err) {
+    console.error(err);
+    alert("Erreur lors de la suppression : " + err.message);
+    renderTable();
+  }
 }
 
 // ============================================================================
@@ -196,13 +313,11 @@ function generateInsurancePdf(d) {
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
-  // --- EN-TÊTE AIAC / FFVélo / REDION ---
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(13);
   pdf.setTextColor(120, 120, 120);
   pdf.text("Vos contacts", 15, 16);
 
-  // Colonne 1 : AIAC Courtage
   pdf.setTextColor(15, 76, 129);
   pdf.setFontSize(16);
   pdf.text("aiac", 15, 26);
@@ -230,7 +345,6 @@ function generateInsurancePdf(d) {
   pdf.setFont("helvetica", "normal");
   pdf.text("Email : assurance-ffvelo@aiac.fr", 15, 66);
 
-  // Colonne 2 : FFVélo
   pdf.setFillColor(220, 38, 38);
   pdf.circle(92, 24, 7, "F");
   pdf.setTextColor(255, 255, 255);
@@ -249,7 +363,6 @@ function generateInsurancePdf(d) {
   pdf.text("Email : l.blondeau@ffvelo.fr", 78, 56);
   pdf.text("www.ffvelo.fr", 78, 60.5);
 
-  // Colonne 3 : Redion
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(15);
   pdf.setTextColor(150, 30, 30);
@@ -263,13 +376,11 @@ function generateInsurancePdf(d) {
   pdf.text("Depuis la France : 01 41 85 95 26", 142, 47.5);
   pdf.text("Depuis l'étranger : (+33) 1 41 85 95 26", 142, 52);
 
-  // --- LIGNE DE DÉCOUPE ---
   pdf.setDrawColor(120, 120, 120);
   pdf.setLineDashPattern([2, 2], 0);
   pdf.line(12, 74, 198, 74);
   pdf.setLineDashPattern([], 0);
 
-  // --- ENCADRÉ GRIS : DÉCLARATION DU LICENCIÉ 2027 ---
   pdf.setFillColor(241, 243, 245);
   pdf.rect(12, 77, 186, 152, "F");
 
@@ -283,7 +394,6 @@ function generateInsurancePdf(d) {
   pdf.setTextColor(30, 30, 30);
   pdf.text("À retourner obligatoirement au Club (ou à la Fédération pour les membres individuels)", 16, 91);
 
-  // Identité du licencié
   const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
   const dobFr = formatDateFr(d.dateNaissance);
 
@@ -298,7 +408,6 @@ function generateInsurancePdf(d) {
   pdf.text(dobFr, 33, 108);
   pdf.line(32, 109, 75, 109);
 
-  // Représentant légal si mineur renseigné
   const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
   const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
   const repDobFr = hasRep && d.rep1DateNaissance ? formatDateFr(d.rep1DateNaissance) : "";
@@ -319,7 +428,6 @@ function generateInsurancePdf(d) {
   }
   pdf.line(32, 127, 75, 127);
 
-  // Nom du club : CCRV41 uniquement
   pdf.setFont("helvetica", "normal");
   pdf.text("Licencié de la Fédération à (nom du Club) :", 16, 134);
   pdf.setFont("helvetica", "bold");
@@ -327,7 +435,6 @@ function generateInsurancePdf(d) {
   pdf.text(clubInfo, 84, 134);
   pdf.line(83, 135, 192, 135);
 
-  // Déclarations et cases cochées
   pdf.setFont("helvetica", "bold");
   pdf.text("Déclare :", 16, 144);
 
@@ -342,7 +449,6 @@ function generateInsurancePdf(d) {
   pdf.text("contractuelles (Décès, Invalidité permanente, Frais médicaux et Assistance) pour les personnes pratiquant une activité sportive", 22, 166.5);
   pdf.text("relevant de la Fédération ;", 22, 171);
 
-  // Formule MB / PB / GB
   const braquet = (d.formuleBraquet || "").toUpperCase();
   drawCheckbox(pdf, 16, 178, Boolean(braquet));
   pdf.text("Avoir choisi la formule :", 22, 178);
@@ -372,7 +478,6 @@ function generateInsurancePdf(d) {
   drawCheckbox(pdf, 126, 191, hasAucune);
   pdf.text("Ne retenir aucune option complémentaire proposée", 131.5, 191);
 
-  // Lieu, date et signature
   pdf.setFontSize(9.5);
   pdf.text("Fait à", 16, 202);
   pdf.setFont("helvetica", "bold");
@@ -396,7 +501,6 @@ function generateInsurancePdf(d) {
     }
   }
 
-  // --- MENTIONS LÉGALES RGPD EN BAS DE PAGE ---
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(6.5);
   pdf.setTextColor(70, 70, 70);
@@ -418,7 +522,6 @@ function generateInsurancePdf(d) {
   document.getElementById(id).addEventListener("change", renderTable);
 });
 
-// Export CSV avec BOM UTF-8 pour ouverture directe propre dans Excel
 document.getElementById("btnExportCsv").addEventListener("click", () => {
   const list = getFilteredDossiers();
   if (list.length === 0) {
