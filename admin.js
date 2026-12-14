@@ -7,30 +7,8 @@ import {
   orderBy
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
-// Reprenez exactement la même configuration Firebase que dans app.js
-const firebaseConfig = {
- apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
-  authDomain: "ccrv41-c150f.firebaseapp.com",
-  projectId: "ccrv41-c150f",
-  storageBucket: "ccrv41-c150f.firebasestorage.app",
-  messagingSenderId: "576192525543",
-  appId: "1:576192525543:web:f82f0cb3fff046daef9e42",
-};
-
-// Mot de passe du bureau (vous pouvez le personnaliser avant mise en ligne)
-const BUREAU_PASSWORD = "CCRV41-BUREAU-2027";
-
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getFirestore,
-  collection,
-  getDocs,
-  query,
-  orderBy
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
 // ============================================================================
-// REMETTEZ ICI VOS CLÉS FIREBASE ET VOTRE MOT DE PASSE BUREAU
+// 1. CONFIGURATION FIREBASE (identique à celle de app.js)
 // ============================================================================
 const firebaseConfig = {
   apiKey: "VOTRE_API_KEY",
@@ -41,6 +19,9 @@ const firebaseConfig = {
   appId: "VOTRE_APP_ID"
 };
 
+// ============================================================================
+// 2. MOT DE PASSE DE L'ESPACE BUREAU (respectez bien la casse / majuscules)
+// ============================================================================
 const BUREAU_PASSWORD = "CCRV41-BUREAU-2027";
 
 const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
@@ -62,8 +43,9 @@ if (sessionStorage.getItem("ccrv41_admin_auth") === "1") {
 
 document.getElementById("loginForm").addEventListener("submit", (e) => {
   e.preventDefault();
-  const pass = document.getElementById("adminPass").value;
-  if (pass === BUREAU_PASSWORD) {
+  const pass = document.getElementById("adminPass").value.trim();
+  if (pass === BUREAU_PASSWORD.trim()) {
+    loginError.textContent = "";
     sessionStorage.setItem("ccrv41_admin_auth", "1");
     openDashboard();
   } else {
@@ -104,7 +86,7 @@ async function loadDossiers() {
 
 function parsePrice(str) {
   if (!str) return 0;
-  const cleaned = str.replace(/[^0-9,.-]/g, "").replace(",", ".");
+  const cleaned = String(str).replace(/[^0-9,.-]/g, "").replace(",", ".");
   return parseFloat(cleaned) || 0;
 }
 
@@ -188,7 +170,6 @@ function renderTable() {
     })
     .join("");
 
-  // Attachement de l'événement de génération PDF sur chaque bouton
   tbody.querySelectorAll("[data-pdf-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const dossier = list[Number(btn.dataset.pdfIdx)];
@@ -338,10 +319,11 @@ function generateInsurancePdf(d) {
   }
   pdf.line(32, 127, 75, 127);
 
+  // Nom du club : CCRV41 uniquement
   pdf.setFont("helvetica", "normal");
   pdf.text("Licencié de la Fédération à (nom du Club) :", 16, 134);
   pdf.setFont("helvetica", "bold");
-  const clubInfo = `CCRV41 Club Cyclo Randonnée VTT${d.numLicence ? "  (N° Licence : " + d.numLicence + ")" : ""}`;
+  const clubInfo = `CCRV41${d.numLicence ? "  (N° Licence : " + d.numLicence + ")" : ""}`;
   pdf.text(clubInfo, 84, 134);
   pdf.line(83, 135, 192, 135);
 
@@ -351,7 +333,7 @@ function generateInsurancePdf(d) {
 
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(9);
-  drawCheckbox(docPdfRef(pdf), 16, 151, true);
+  drawCheckbox(pdf, 16, 151, true);
   pdf.text("Avoir pris connaissance du contenu du présent résumé de la notice d'information relative au contrat", 22, 151);
   pdf.text("d'assurance souscrit par la Fédération auprès d'Areas et Redion pour le compte de ses adhérents ;", 22, 155.5);
 
@@ -429,10 +411,6 @@ function generateInsurancePdf(d) {
   const safeNom = (d.nom || "ADHERENT").toUpperCase().replace(/[^A-Z0-9]/g, "_");
   const safePrenom = (d.prenom || "").toUpperCase().replace(/[^A-Z0-9]/g, "_");
   pdf.save(`Declaration_Assurance_2027_${safeNom}_${safePrenom}.pdf`);
-}
-
-function docPdfRef(pdf) {
-  return pdf;
 }
 
 ["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
