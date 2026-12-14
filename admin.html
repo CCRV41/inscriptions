@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Administration CCRV41 — Inscriptions</title>
   <link rel="stylesheet" href="style.css" />
+  <!-- Bibliothèque jsPDF pour générer la Déclaration du licencié 2027 en PDF -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     .admin-top {
       display: flex;
@@ -64,6 +66,20 @@
       background: #fff;
       border-radius: 4px;
     }
+    .btn-pdf {
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.45rem 0.75rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-pdf:hover {
+      background: #b91c1c;
+    }
     .login-box {
       max-width: 420px;
       margin: 2rem auto;
@@ -80,7 +96,7 @@
         <span class="badge-ffvelo">CCRV41</span>
         <div>
           <h1>Espace Bureau — Gestion des inscriptions</h1>
-          <p>Consultation, suivi des paiements et export CSV/Excel</p>
+          <p>Consultation, suivi des paiements, export CSV et PDF Assurance</p>
         </div>
       </div>
       <a href="index.html" class="btn btn-outline" style="text-decoration:none;">← Formulaire public</a>
@@ -152,10 +168,11 @@
               <th>Activités & Formule</th>
               <th>Montant / Mode</th>
               <th>Signature</th>
+              <th>Assurance</th>
             </tr>
           </thead>
           <tbody id="dossiersBody">
-            <tr><td colspan="6">Chargement des dossiers...</td></tr>
+            <tr><td colspan="7">Chargement des dossiers...</td></tr>
           </tbody>
         </table>
       </div>
