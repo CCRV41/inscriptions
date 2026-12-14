@@ -44,7 +44,8 @@
       align-items: center;
       margin-bottom: 1rem;
     }
-    .toolbar input, .toolbar select {
+    .toolbar input,
+    .toolbar select {
       max-width: 280px;
     }
     .bulk-bar {
@@ -60,15 +61,21 @@
       margin-bottom: 0.85rem;
       font-size: 0.88rem;
     }
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+    }
     .data-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.86rem;
     }
-    .data-table th, .data-table td {
+    .data-table th,
+    .data-table td {
       border: 1px solid var(--border);
       padding: 0.55rem 0.65rem;
       text-align: left;
+      vertical-align: middle;
     }
     .data-table th {
       background: var(--primary);
@@ -76,9 +83,11 @@
     }
     .sig-thumb {
       max-height: 44px;
+      max-width: 120px;
       border: 1px solid #cbd5e1;
       background: #fff;
       border-radius: 4px;
+      padding: 2px;
     }
     .action-group {
       display: flex;
@@ -133,7 +142,9 @@
       margin: 2rem auto;
     }
     @media (max-width: 680px) {
-      .stats-grid { grid-template-columns: 1fr; }
+      .stats-grid {
+        grid-template-columns: 1fr;
+      }
     }
   </style>
 </head>
