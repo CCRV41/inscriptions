@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. COPIEZ ICI LE BLOC `firebaseConfig` DEPUIS VOTRE FICHIER `app.js`
+// 1. CONFIGURATION FIREBASE
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -19,15 +19,15 @@ const firebaseConfig = {
   projectId: "ccrv41-c150f",
   storageBucket: "ccrv41-c150f.firebasestorage.app",
   messagingSenderId: "576192525543",
-  appId: "1:576192525543:web:f82f0cb3fff046daef9e42",
+  appId: "1:576192525543:web:f82f0cb3fff046daef9e42"
 };
 
 // ============================================================================
 // 2. MOT DE PASSE DE L'ESPACE BUREAU
 // ============================================================================
-const BUREAU_PASSWORD = "CCRV41-2027";
+const BUREAU_PASSWORD = "CCRV41";
 
-const isFirebaseConfigured = firebaseConfig.apiKey !== "VOTRE_API_KEY";
+const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 let db = null;
 if (isFirebaseConfigured) {
   const app = initializeApp(firebaseConfig);
@@ -290,7 +290,7 @@ async function deleteDossiersByIds(ids) {
 }
 
 // ============================================================================
-// GÉNÉRATION DU PDF « DÉCLARATION DU LICENCIÉ 2027 » (AIAC / FFVélo / Redion)
+// GENERATION DU PDF DECLARATION DU LICENCIE 2027
 // ============================================================================
 function drawCheckbox(doc, x, y, checked) {
   doc.setDrawColor(40, 40, 40);
@@ -322,7 +322,7 @@ function generateInsurancePdf(d) {
   pdf.setFontSize(7.5);
   pdf.setTextColor(190, 50, 30);
   const sinistreLines = pdf.splitTextToSize(
-    "Faites votre déclaration d'accident dans les 5 jours à l'aide du formulaire de déclaration d'accident que vous trouverez en ligne dans votre espace licencié.",
+    "Faites votre declaration d'accident dans les 5 jours a l'aide du formulaire de declaration d'accident que vous trouverez en ligne dans votre espace licencie.",
     55
   );
   pdf.text(sinistreLines, 15, 35);
@@ -330,12 +330,12 @@ function generateInsurancePdf(d) {
   pdf.setFont("helvetica", "normal");
   pdf.setTextColor(40, 40, 40);
   const infoAiac = pdf.splitTextToSize(
-    "Lorsque vous souhaitez obtenir des précisions sur les clauses d'application de votre contrat notamment à la souscription, contactez aiac courtage :",
+    "Lorsque vous souhaitez obtenir des precisions sur les clauses d'application de votre contrat notamment a la souscription, contactez aiac courtage :",
     55
   );
   pdf.text(infoAiac, 15, 50);
   pdf.setFont("helvetica", "bold");
-  pdf.text("N° VERT : 0 800 886 486", 15, 62);
+  pdf.text("N VERT : 0 800 886 486", 15, 62);
   pdf.setFont("helvetica", "normal");
   pdf.text("Email : assurance-ffvelo@aiac.fr", 15, 66);
 
@@ -345,134 +345,6 @@ function generateInsurancePdf(d) {
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(8.5);
   pdf.text("FF", 89.5, 23);
-  pdf.text("vélo", 88.5, 27);
+  pdf.text("velo", 88.5, 27);
 
-  pdf.setTextColor(40, 40, 40);
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(8.5);
-  pdf.text("12 Rue Louis Bertrand", 78, 36);
-  pdf.text("CS 80045", 78, 40);
-  pdf.text("94207 IVRY SUR SEINE CEDEX", 78, 44);
-  pdf.text("Téléphone : 01 56 20 88 82", 78, 51);
-  pdf.text("Email : l.blondeau@ffvelo.fr", 78, 56);
-  pdf.text("www.ffvelo.fr", 78, 60.5);
-
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(15);
-  pdf.setTextColor(150, 30, 30);
-  pdf.text("Redion", 142, 26);
-
-  pdf.setTextColor(40, 40, 40);
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(8.5);
-  pdf.text("Convention n° 58 225 249", 142, 36);
-  pdf.text("Ligne dédiée 24/7", 142, 43);
-  pdf.text("Depuis la France : 01 41 85 95 26", 142, 47.5);
-  pdf.text("Depuis l'étranger : (+33) 1 41 85 95 26", 142, 52);
-
-  pdf.setDrawColor(120, 120, 120);
-  pdf.setLineDashPattern([2, 2], 0);
-  pdf.line(12, 74, 198, 74);
-  pdf.setLineDashPattern([], 0);
-
-  pdf.setFillColor(241, 243, 245);
-  pdf.rect(12, 77, 186, 152, "F");
-
-  pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(13.5);
-  pdf.setTextColor(110, 115, 120);
-  pdf.text("Déclaration du licencié 2027", 16, 85);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9.5);
-  pdf.setTextColor(30, 30, 30);
-  pdf.text("À retourner obligatoirement au Club (ou à la Fédération pour les membres individuels)", 16, 91);
-
-  const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
-  const dobFr = formatDateFr(d.dateNaissance);
-
-  pdf.text("Je soussigné(e) :", 16, 100);
-  pdf.setFont("helvetica", "bold");
-  pdf.text(fullName, 46, 100);
-  pdf.line(45, 101, 192, 101);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.text("né(e) le :", 16, 108);
-  pdf.setFont("helvetica", "bold");
-  pdf.text(dobFr, 33, 108);
-  pdf.line(32, 109, 75, 109);
-
-  const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
-  const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
-  const repDobFr = hasRep && d.rep1DateNaissance ? formatDateFr(d.rep1DateNaissance) : "";
-
-  pdf.setFont("helvetica", "normal");
-  pdf.text("Pour le mineur représentant légal de :", 16, 118);
-  if (repFullName) {
-    pdf.setFont("helvetica", "bold");
-    pdf.text(repFullName, 76, 118);
-  }
-  pdf.line(75, 119, 192, 119);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.text("Né(e) le :", 16, 126);
-  if (repDobFr) {
-    pdf.setFont("helvetica", "bold");
-    pdf.text(repDobFr, 33, 126);
-  }
-  pdf.line(32, 127, 75, 127);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.text("Licencié de la Fédération à (nom du Club) :", 16, 134);
-  pdf.setFont("helvetica", "bold");
-  const clubInfo = `CCRV41${d.numLicence ? "  (N° Licence : " + d.numLicence + ")" : ""}`;
-  pdf.text(clubInfo, 84, 134);
-  pdf.line(83, 135, 192, 135);
-
-  pdf.setFont("helvetica", "bold");
-  pdf.text("Déclare :", 16, 144);
-
-  pdf.setFont("helvetica", "normal");
-  pdf.setFontSize(9);
-  drawCheckbox(pdf, 16, 151, true);
-  pdf.text("Avoir pris connaissance du contenu du présent résumé de la notice d'information relative au contrat", 22, 151);
-  pdf.text("d'assurance souscrit par la Fédération auprès d'Areas et Redion pour le compte de ses adhérents ;", 22, 155.5);
-
-  drawCheckbox(pdf, 16, 162, true);
-  pdf.text("Avoir été informé par la présente notice de l'intérêt que présente la souscription de garanties d'indemnités", 22, 162);
-  pdf.text("contractuelles (Décès, Invalidité permanente, Frais médicaux et Assistance) pour les personnes pratiquant une activité sportive", 22, 166.5);
-  pdf.text("relevant de la Fédération ;", 22, 171);
-
-  const braquet = (d.formuleBraquet || "").toUpperCase();
-  drawCheckbox(pdf, 16, 178, Boolean(braquet));
-  pdf.text("Avoir choisi la formule :", 22, 178);
-
-  pdf.text("MB", 62, 178);
-  drawCheckbox(pdf, 69, 178, braquet === "MB");
-
-  pdf.text("PB", 88, 178);
-  drawCheckbox(pdf, 94, 178, braquet === "PB");
-
-  pdf.text("GB", 114, 178);
-  drawCheckbox(pdf, 120, 178, braquet === "GB");
-
-  pdf.text("et les options suivantes :", 16, 184);
-
-  const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
-  const hasIJ = opts.some((o) => o.includes("Indemnité Journalière"));
-  const hasDeces = opts.some((o) => o.includes("Complément Décès"));
-  const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
-
-  drawCheckbox(pdf, 16, 191, hasIJ);
-  pdf.text("Indemnité Journalière forfaitaire", 21.5, 191);
-
-  drawCheckbox(pdf, 72, 191, hasDeces);
-  pdf.text("Complément Décès/Invalidité", 77.5, 191);
-
-  drawCheckbox(pdf, 126, 191, hasAucune);
-  pdf.text("Ne retenir aucune option complémentaire proposée", 131.5, 191);
-
-  pdf.setFontSize(9.5);
-  pdf.text("Fait à", 16, 202);
-  pdf.setFont("helvetica", "bold");
-  pdf.text(d.faitA || "Saint-Laurent
+  pdf.setTextColor(40,
