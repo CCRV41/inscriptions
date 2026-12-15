@@ -1,197 +1,473 @@
+/* ============================================================================
+   CCRV41 — DESIGN CONVIVIAL & ERGONOMIQUE (INSCRIPTIONS & ESPACE BUREAU)
+   ============================================================================ */
+
 :root {
+  --bg-page: #f4f7fb;
+  --bg-card: #ffffff;
+  --bg-subtle: #f8fafc;
+  --bg-efv: #f0f9ff;
+  --border-color: #dbe3ee;
+  --border-strong: #cbd5e1;
+  --text-main: #0f172a;
+  --text-muted: #475569;
   --primary: #0f4c81;
-  --primary-dark: #093256;
-  --accent: #e11d48;
-  --bg: #f1f5f9;
-  --card: #ffffff;
-  --text: #0f172a;
-  --muted: #475569;
-  --border: #cbd5e1;
-  --success: #15803d;
-  --warning-bg: #fffbeb;
-  --warning-border: #f59e0b;
+  --primary-hover: #0b3961;
+  --accent: #0284c7;
+  --accent-soft: #e0f2fe;
+  --success-bg: #dcfce7;
+  --success-text: #166534;
+  --warn-bg: #fef3c7;
+  --warn-text: #92400e;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.07);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  background: var(--bg);
-  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+  background-color: var(--bg-page);
+  color: var(--text-main);
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* ============================================================================
+   EN-TÊTE CLUB
+   ============================================================================ */
 .club-header {
-  background: linear-gradient(135deg, var(--primary-dark), var(--primary));
-  color: #fff;
+  background: linear-gradient(135deg, #0b3961 0%, #0f4c81 55%, #0284c7 100%);
+  color: #ffffff;
   padding: 1.25rem 1rem;
-  border-bottom: 4px solid var(--accent);
+  box-shadow: var(--shadow-md);
+  position: sticky;
+  top: 0;
+  z-index: 30;
 }
 
 .header-inner {
   max-width: 1120px;
   margin: 0 auto;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .club-title {
   display: flex;
   align-items: center;
-  gap: 0.9rem;
-}
-
-.badge-ffvelo {
-  background: #fff;
-  color: var(--primary-dark);
-  font-weight: 800;
-  padding: 0.45rem 0.7rem;
-  border-radius: 8px;
-  font-size: 0.9rem;
-  letter-spacing: 0.03em;
+  gap: 0.95rem;
 }
 
 .club-title h1 {
   margin: 0;
-  font-size: 1.35rem;
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .club-title p {
-  margin: 0.15rem 0 0;
+  margin: 0.2rem 0 0;
   font-size: 0.9rem;
-  opacity: 0.9;
+  color: rgba(255, 255, 255, 0.88);
 }
 
+.badge-ffvelo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  color: var(--primary);
+  font-weight: 800;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+
+/* ============================================================================
+   CONTENEUR PRINCIPAL & CARTES
+   ============================================================================ */
 .container {
   max-width: 1120px;
-  margin: 1.5rem auto;
-  padding: 0 1rem 3rem;
+  margin: 1.5rem auto 3rem;
+  padding: 0 1rem;
 }
 
 .form-page {
-  display: none;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 1.75rem;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: clamp(1.1rem, 2.5vw, 2rem);
+  box-shadow: var(--shadow-sm);
 }
 
-.form-page.active {
-  display: block;
+.form-section {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--border-color);
 }
 
-.form-page h2 {
-  margin-top: 0;
+.form-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.form-section h2 {
+  margin: 0 0 0.85rem;
+  font-size: 1.15rem;
+  font-weight: 700;
   color: var(--primary);
-  border-bottom: 2px solid #e2e8f0;
-  padding-bottom: 0.5rem;
-  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.form-section h3 {
+  margin: 0.9rem 0 0.55rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-main);
 }
 
 .hint {
-  color: var(--muted);
+  color: var(--text-muted);
   font-size: 0.9rem;
-  margin-top: 0.25rem;
+  line-height: 1.45;
+}
+
+/* ============================================================================
+   GRILLES & CHAMPS DE FORMULAIRE
+   ============================================================================ */
+.grid-2,
+.grid-3 {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 860px) {
+  .grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 label {
   display: block;
-  font-weight: 600;
   font-size: 0.92rem;
-  margin-bottom: 0.3rem;
+  font-weight: 600;
+  color: var(--text-main);
+  margin-bottom: 0.35rem;
+}
+
+.checkbox-group label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 500;
+  margin-bottom: 0;
+  padding: 0.35rem 0.65rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.checkbox-group label:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 input[type="text"],
-input[type="password"],
 input[type="email"],
 input[type="tel"],
 input[type="date"],
-input[type="number"],
-select,
-textarea {
+input[type="password"],
+select {
   width: 100%;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  min-height: 42px;
+  padding: 0.55rem 0.75rem;
   font-size: 0.95rem;
-  background: #fff;
-  color: var(--text);
+  font-family: inherit;
+  color: var(--text-main);
+  background-color: #ffffff;
+  border: 1.5px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-input[type="checkbox"],
-input[type="radio"] {
-  width: auto;
-  margin: 0;
-}
-
-input:focus,
-select:focus,
-textarea:focus {
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="tel"]:focus,
+input[type="date"]:focus,
+input[type="password"]:focus,
+select:focus {
   outline: none;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(15, 76, 129, 0.15);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.16);
 }
 
+input[readonly] {
+  background-color: var(--bg-subtle);
+  font-weight: 700;
+  color: var(--primary);
+}
+
+input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Bloc EFV Jeunes */
+#sectionEfvJeune.form-section {
+  background: var(--bg-efv) !important;
+  border: 1.5px solid #7dd3fc !important;
+  border-radius: var(--radius-md) !important;
+  padding: 1.25rem !important;
+  margin-top: 1rem;
+  border-bottom-width: 1.5px !important;
+}
+
+.info-box {
+  background: var(--bg-subtle) !important;
+  border: 1px solid var(--border-color) !important;
+  border-radius: var(--radius-sm) !important;
+  padding: 0.85rem 1rem !important;
+}
+
+/* ============================================================================
+   BOUTONS & MESSAGES DE STATUT
+   ============================================================================ */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 0.65rem 1.25rem;
-  border-radius: 8px;
-  font-size: 0.95rem;
+  min-height: 40px;
+  padding: 0.55rem 1rem;
+  font-size: 0.92rem;
   font-weight: 600;
+  font-family: inherit;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid transparent;
   cursor: pointer;
-  border: 1px solid transparent;
-  transition: 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .btn-primary {
-  background: var(--primary);
-  color: #fff;
+  background-color: var(--primary);
+  color: #ffffff;
 }
 
-.btn-primary:hover {
-  background: var(--primary-dark);
-}
-
-.btn-secondary {
-  background: #e2e8f0;
-  color: var(--text);
-}
-
-.btn-secondary:hover {
-  background: #cbd5e1;
-}
-
-.btn-success {
-  background: var(--success);
-  color: #fff;
-}
-
-.btn-success:hover {
-  background: #166534;
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
 }
 
 .btn-outline {
-  background: transparent;
-  color: #fff;
-  border-color: rgba(255, 255, 255, 0.65);
+  background-color: transparent;
+  color: var(--primary);
+  border-color: var(--border-strong);
 }
 
-.btn-outline:hover {
-  background: rgba(255, 255, 255, 0.12);
+.club-header .btn-outline {
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.club-header .btn-outline:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-color: #ffffff;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--primary);
+}
+
+.btn-delete {
+  background-color: #fee2e2;
+  color: var(--danger-hover);
+  border-color: #fca5a5;
+}
+
+.btn-delete:hover:not(:disabled) {
+  background-color: var(--danger);
+  color: #ffffff;
+  border-color: var(--danger);
+}
+
+.btn-pdf {
+  background-color: var(--accent-soft);
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+  border-radius: var(--radius-sm);
+  padding: 0.4rem 0.65rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-pdf:hover {
+  background-color: var(--accent);
+  color: #ffffff;
 }
 
 .status-msg {
-  margin-top: 0.75rem;
-  font-weight: 600;
   font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.status-msg.ok {
+  color: var(--success-text);
+}
+
+.status-msg.err {
+  color: var(--danger-hover);
+}
+
+/* ============================================================================
+   ESPACE BUREAU (ADMIN)
+   ============================================================================ */
+.admin-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 1.25rem;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.9rem;
+  margin-bottom: 1.25rem;
+}
+
+.stat-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1.1rem;
+}
+
+.stat-card .label {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.stat-card .value {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin-top: 0.2rem;
+}
+
+.filters-bar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+@media (min-width: 720px) {
+  .filters-bar {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+  background: #ffffff;
+}
+
+.data-table th {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  font-weight: 700;
+  text-align: left;
+  padding: 0.75rem 0.8rem;
+  border-bottom: 1.5px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 0.75rem 0.8rem;
+  border-bottom: 1px solid var(--border-color);
+  vertical-align: top;
+}
+
+.data-table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.sig-thumb {
+  max-width: 105px;
+  max-height: 36px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.action-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.action-group .btn-delete {
+  padding: 0.38rem 0.65rem;
+  min-height: auto;
+  font-size: 0.82rem;
 }
