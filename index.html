@@ -67,6 +67,12 @@
           <div id="lookupResultsList" style="margin-top:0.65rem; display:none;"></div>
         </div>
 
+  <div style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px dashed var(--border-strong); display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
+            <label for="importXlsxFile" style="margin:0; font-size:0.85rem;">Source Excel locale (optionnel) :</label>
+            <input type="file" id="importXlsxFile" accept=".xlsx,.xls" style="min-height:auto; padding:0.35rem; font-size:0.85rem; max-width:300px;" />
+            <span id="xlsxSourceStatus" class="hint" style="margin:0;">Fichier cible : Prise de licence 2027.xlsx</span>
+          </div>
+
         <!-- Visible uniquement après qu'un dossier de renouvellement a été retrouvé -->
         <div id="validationSansModificationBox" class="checkbox-group" style="margin-top:0.9rem; display:none;">
           <label>
