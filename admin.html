@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CCRV41 — Espace Bureau / Inscriptions 2027</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 </head>
 <body>
   <header class="club-header">
@@ -23,21 +22,21 @@
 
   <main class="container">
     <!-- Connexion Bureau -->
-    <section id="loginSection" class="form-page active">
+    <section id="loginSection" class="form-page active" style="display:block;">
       <h2>Accès réservé au Bureau</h2>
       <p class="hint">Saisissez le mot de passe du bureau pour accéder aux inscriptions enregistrées.</p>
       <form id="loginForm" style="max-width:420px;">
         <label for="adminPass">Mot de passe bureau *</label>
         <input type="password" id="adminPass" required placeholder="••••••••" autocomplete="current-password" />
         <div style="margin-top:1rem;">
-          <button type="submit" class="btn btn-primary">Se connecter</button>
+          <button type="submit" id="btnLoginSubmit" class="btn btn-primary">Se connecter</button>
         </div>
         <p id="loginError" class="status-msg err"></p>
       </form>
     </section>
 
     <!-- Tableau de bord -->
-    <section id="dashboardSection" class="form-page">
+    <section id="dashboardSection" class="form-page" style="display:none;">
       <div class="admin-toolbar">
         <div>
           <h2 style="margin:0;">Inscriptions enregistrées (2027)</h2>
@@ -75,4 +74,44 @@
         </select>
         <select id="filterPaiement">
           <option value="">Tous modes de paiement</option>
-          <option value="Virement
+          <option value="Virement">Virement</option>
+          <option value="Chèque">Chèque</option>
+          <option value="Espèces">Espèces</option>
+        </select>
+      </div>
+
+      <div class="bulk-actions-bar" style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+        <span id="selectedCountLabel" class="hint" style="margin:0;">0 ligne(s) sélectionnée(s)</span>
+        <button type="button" id="btnDeleteSelected" class="btn btn-delete" disabled>
+          Supprimer la sélection
+        </button>
+      </div>
+
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th style="width:36px; text-align:center;">
+                <input type="checkbox" id="selectAllRows" title="Tout sélectionner" />
+              </th>
+              <th>Adhérent</th>
+              <th>Licence / Contact</th>
+              <th>Type</th>
+              <th>Activités & Formule</th>
+              <th>Montant / Mode</th>
+              <th>Date de saisie</th>
+              <th>Signature</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dossiersBody">
+            <tr><td colspan="9">Chargement des dossiers...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="admin.js"></script>
+</body>
+</html>
