@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE & COLLECTIONS
+// 1. CONFIGURATION FIREBASE & FICHIER D'IMPORT EXCEL
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -22,6 +22,9 @@ const firebaseConfig = {
 const COLLECTION_NAME = "inscriptions_2027";
 const IMPORTED_COLLECTION_NAME = "adherents_importes";
 const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
+const IMPORT_XLSX_FILENAME = "Prise de licence 2027.xlsx";
+const IMPORT_XLSX_URL = `./${encodeURI(IMPORT_XLSX_FILENAME)}`;
+const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
 
 let db = null;
 try {
@@ -32,6 +35,9 @@ try {
 } catch (err) {
   console.error("Initialisation Firebase :", err);
 }
+
+let uploadedXlsxRecords = null;
+let serverXlsxRecords = null;
 
 // ============================================================================
 // 2. GESTION DE LA SIGNATURE SUR CANVAS
@@ -112,6 +118,8 @@ const btnSearchDossierEl = document.getElementById("btnSearchDossier");
 const btnClearLookupEl = document.getElementById("btnClearLookup");
 const lookupStatusEl = document.getElementById("lookupStatus");
 const lookupResultsListEl = document.getElementById("lookupResultsList");
+const importXlsxFileEl = document.getElementById("importXlsxFile");
+const xlsxSourceStatusEl = document.getElementById("xlsxSourceStatus");
 
 const validationSansModificationBoxEl = document.getElementById("validationSansModificationBox");
 const validationSansModificationEl = document.getElementById("validationSansModification");
@@ -237,8 +245,33 @@ syncEfvSectionVisibility();
 updateTotalMontant();
 
 // ============================================================================
-// 4. RECHERCHE (INSCRIPTIONS_2027 + BASE IMPORTÉE) & PRÉ-REMPLISSAGE
+// 4. LECTURE DU FICHIER EXCEL "Prise de licence 2027.xlsx" & RECHERCHE
 // ============================================================================
+function ensureXlsxLoaded() {
+  return new Promise((resolve, reject) => {
+    if (window.XLSX) {
+      resolve(window.XLSX);
+      return;
+    }
+    const existing = document.querySelector('script[data-xlsx-loader="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.XLSX));
+      existing.addEventListener("error", () => reject(new Error("Impossible de charger SheetJS.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = XLSX_CDN_URL;
+    script.async = true;
+    script.dataset.xlsxLoader = "1";
+    script.onload = () => {
+      if (window.XLSX) resolve(window.XLSX);
+      else reject(new Error("SheetJS indisponible après chargement."));
+    };
+    script.onerror = () => reject(new Error("Échec du chargement de SheetJS."));
+    document.head.appendChild(script);
+  });
+}
+
 function normalizeText(str) {
   return String(str || "")
     .normalize("NFD")
@@ -255,33 +288,162 @@ function normalizeLicence(lic) {
     .replace(/[^A-Z0-9]/g, "");
 }
 
-function normalizeRecordFields(raw, sourceLabel) {
-  const licence =
-    raw.numLicence ?? raw.numeroLicence ?? raw.numero_licence ?? raw.licence ?? "";
-  const dobRaw = raw.dateNaissance ?? raw.date_naissance ?? raw.naissance ?? "";
-  let dobFormatted = "";
-  if (dobRaw) {
-    const str = String(dobRaw).trim();
-    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    const frMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-    if (isoMatch) dobFormatted = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
-    else if (frMatch) dobFormatted = `${frMatch[3]}-${frMatch[2]}-${frMatch[1]}`;
-    else dobFormatted = str;
+function pickValueByKeys(rowObj, candidateKeys) {
+  const entries = Object.entries(rowObj || {});
+  const normalizedMap = new Map(
+    entries.map(([k, v]) => [normalizeText(k).replace(/[^a-z0-9]/g, ""), v])
+  );
+
+  for (const key of candidateKeys) {
+    const cleanKey = normalizeText(key).replace(/[^a-z0-9]/g, "");
+    if (normalizedMap.has(cleanKey)) {
+      const val = normalizedMap.get(cleanKey);
+      if (val !== undefined && val !== null && String(val).trim() !== "") {
+        return val;
+      }
+    }
   }
+  return "";
+}
+
+function formatExcelDateToIso(val) {
+  if (!val) return "";
+  if (typeof val === "number" && window.XLSX?.SSF?.parse_date_code) {
+    const parsed = window.XLSX.SSF.parse_date_code(val);
+    if (parsed && parsed.y && parsed.m && parsed.d) {
+      return `${String(parsed.y).padStart(4, "0")}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`;
+    }
+  }
+  const str = String(val).trim();
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const frMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (frMatch) return `${frMatch[3]}-${frMatch[2]}-${frMatch[1]}`;
+  return str;
+}
+
+function normalizeRecordFields(raw, sourceLabel) {
+  const licence = pickValueByKeys(raw, [
+    "numLicence",
+    "numeroLicence",
+    "numero_licence",
+    "licence",
+    "nlicence",
+    "numlic"
+  ]);
+  const nom = pickValueByKeys(raw, ["nom", "lastName", "nomAdherent", "nom_adherent"]);
+  const prenom = pickValueByKeys(raw, ["prenom", "firstName", "prenomAdherent", "prenom_adherent"]);
+  const dobRaw = pickValueByKeys(raw, [
+    "dateNaissance",
+    "date_naissance",
+    "naissance",
+    "ddn",
+    "datedenaissance"
+  ]);
+  const email = pickValueByKeys(raw, ["email", "mail", "courriel", "adresseMail"]);
+  const telephone = pickValueByKeys(raw, [
+    "telephone",
+    "tel",
+    "portable",
+    "mobile",
+    "numTel"
+  ]);
+  const adresse = pickValueByKeys(raw, ["adresse", "rue", "adressePostale", "voie"]);
+  const codePostal = pickValueByKeys(raw, ["codePostal", "code_postal", "cp", "postal"]);
+  const ville = pickValueByKeys(raw, ["ville", "commune", "localite"]);
+
+  const activiteRaw = pickValueByKeys(raw, ["activites", "activite", "pratique", "discipline"]);
+  const activites = Array.isArray(raw.activites)
+    ? raw.activites
+    : activiteRaw
+      ? String(activiteRaw)
+          .split(/[,;/]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
 
   return {
     ...raw,
     _sourceLabel: sourceLabel,
     numLicence: String(licence || "").trim(),
-    nom: String(raw.nom ?? raw.lastName ?? "").trim(),
-    prenom: String(raw.prenom ?? raw.firstName ?? "").trim(),
-    dateNaissance: dobFormatted,
-    email: String(raw.email ?? raw.mail ?? "").trim(),
-    telephone: String(raw.telephone ?? raw.tel ?? raw.portable ?? "").trim(),
-    adresse: String(raw.adresse ?? raw.rue ?? "").trim(),
-    codePostal: String(raw.codePostal ?? raw.code_postal ?? raw.cp ?? "").trim(),
-    ville: String(raw.ville ?? raw.commune ?? "").trim()
+    nom: String(nom || "").trim(),
+    prenom: String(prenom || "").trim(),
+    dateNaissance: formatExcelDateToIso(dobRaw),
+    email: String(email || "").trim(),
+    telephone: String(telephone || "").trim(),
+    adresse: String(adresse || "").trim(),
+    codePostal: String(codePostal || "").trim(),
+    ville: String(ville || "").trim(),
+    activites
   };
+}
+
+async function parseXlsxArrayBuffer(arrayBuffer, sourceLabel) {
+  const XLSX = await ensureXlsxLoaded();
+  const workbook = XLSX.read(arrayBuffer, { type: "array" });
+  const firstSheetName = workbook.SheetNames[0];
+  if (!firstSheetName) return [];
+  const worksheet = workbook.Sheets[firstSheetName];
+  const rows = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+  return rows.map((row, index) =>
+    normalizeRecordFields(
+      {
+        id: `xlsx_${firstSheetName}_${index + 1}`,
+        ...row
+      },
+      sourceLabel
+    )
+  );
+}
+
+async function loadServerXlsxIfAvailable() {
+  if (serverXlsxRecords !== null) return serverXlsxRecords;
+  try {
+    const resp = await fetch(IMPORT_XLSX_URL, { cache: "no-store" });
+    if (!resp.ok) {
+      serverXlsxRecords = [];
+      return serverXlsxRecords;
+    }
+    const buf = await resp.arrayBuffer();
+    serverXlsxRecords = await parseXlsxArrayBuffer(buf, IMPORT_XLSX_FILENAME);
+    if (xlsxSourceStatusEl && serverXlsxRecords.length > 0 && !uploadedXlsxRecords) {
+      xlsxSourceStatusEl.textContent = `${IMPORT_XLSX_FILENAME} chargé (${serverXlsxRecords.length} lignes)`;
+    }
+    return serverXlsxRecords;
+  } catch (_) {
+    serverXlsxRecords = [];
+    return serverXlsxRecords;
+  }
+}
+
+if (importXlsxFileEl) {
+  importXlsxFileEl.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) {
+      uploadedXlsxRecords = null;
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `Fichier cible : ${IMPORT_XLSX_FILENAME}`;
+      }
+      return;
+    }
+
+    try {
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `Lecture de ${file.name}...`;
+      }
+      const buf = await file.arrayBuffer();
+      uploadedXlsxRecords = await parseXlsxArrayBuffer(buf, file.name);
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `${file.name} chargé (${uploadedXlsxRecords.length} lignes)`;
+      }
+    } catch (err) {
+      console.error("Erreur lecture fichier Excel :", err);
+      uploadedXlsxRecords = null;
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `Erreur lecture Excel : ${err.message}`;
+      }
+    }
+  });
 }
 
 function getDossierTimestamp(d) {
@@ -306,6 +468,15 @@ function getDossierTimestamp(d) {
 
 async function fetchAllCandidateDossiers() {
   const records = [];
+
+  if (Array.isArray(uploadedXlsxRecords) && uploadedXlsxRecords.length > 0) {
+    records.push(...uploadedXlsxRecords);
+  } else {
+    const serverRows = await loadServerXlsxIfAvailable();
+    if (Array.isArray(serverRows) && serverRows.length > 0) {
+      records.push(...serverRows);
+    }
+  }
 
   if (db) {
     const [inscriptionsSnap, importedSnap] = await Promise.all([
@@ -465,7 +636,7 @@ function renderLookupMatches(matches) {
       .map((item, idx) => {
         const dtLabel = getDossierTimestamp(item)
           ? new Date(getDossierTimestamp(item)).toLocaleString("fr-FR")
-          : item._sourceLabel || "Base";
+          : item._sourceLabel || "Source";
         return `
           <button type="button" class="btn btn-outline" data-match-idx="${idx}" style="margin:0 0.4rem 0.4rem 0; font-size:0.82rem; min-height:34px; padding:0.3rem 0.65rem;">
             ${(item.nom || "").toUpperCase()} ${item.prenom || ""} — Licence ${item.numLicence || "—"} (${item._sourceLabel} • ${dtLabel})
@@ -506,7 +677,7 @@ async function handleSearchDossier() {
   }
 
   if (lookupStatusEl) {
-    lookupStatusEl.textContent = "Recherche dans les inscriptions et la base importée...";
+    lookupStatusEl.textContent = `Recherche dans ${IMPORT_XLSX_FILENAME} et les dossiers enregistrés...`;
     lookupStatusEl.className = "status-msg";
   }
 
