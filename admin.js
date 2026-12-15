@@ -11,7 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE
+// 1. CONFIGURATION FIREBASE & MOT DE PASSE BUREAU
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -22,17 +22,18 @@ const firebaseConfig = {
   appId: "1:576192525543:web:f82f0cb3fff046daef9e42"
 };
 
-// ============================================================================
-// 2. MOT DE PASSE DE L'ESPACE BUREAU & MODÈLE PDF OFFICIEL
-// ============================================================================
 const BUREAU_PASSWORD = "CCRV41";
 const TEMPLATE_PDF_URL = "./declaration-licencie-2027.pdf";
+const PDFLIB_CDN_URL = "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js";
 
-const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 let db = null;
-if (isFirebaseConfigured) {
-  const app = initializeApp(firebaseConfig);
-  db = getFirestore(app);
+try {
+  if (firebaseConfig.apiKey && firebaseConfig.projectId) {
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+  }
+} catch (firebaseInitErr) {
+  console.error("Initialisation Firebase :", firebaseInitErr);
 }
 
 let allDossiers = [];
@@ -66,32 +67,50 @@ function showLoginView() {
   }
 }
 
-if (sessionStorage.getItem("ccrv41_admin_auth") === "1") {
-  openDashboard();
-} else {
-  showLoginView();
+function handleLoginAttempt(event) {
+  if (event) event.preventDefault();
+  const entered = (adminPassInput ? adminPassInput.value : "").trim();
+  if (entered === BUREAU_PASSWORD) {
+    if (loginError) loginError.textContent = "";
+    try {
+      sessionStorage.setItem("ccrv41_admin_auth", "1");
+    } catch (_) {}
+    openDashboard();
+  } else {
+    if (loginError) loginError.textContent = "Mot de passe incorrect.";
+  }
 }
 
 if (loginForm) {
-  loginForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const pass = (adminPassInput ? adminPassInput.value : "").trim();
-    if (pass === BUREAU_PASSWORD) {
-      if (loginError) loginError.textContent = "";
-      sessionStorage.setItem("ccrv41_admin_auth", "1");
-      openDashboard();
-    } else {
-      if (loginError) loginError.textContent = "Mot de passe incorrect.";
-    }
-  });
+  loginForm.addEventListener("submit", handleLoginAttempt);
+}
+
+const btnLoginSubmit = document.getElementById("btnLoginSubmit");
+if (btnLoginSubmit) {
+  btnLoginSubmit.addEventListener("click", handleLoginAttempt);
 }
 
 const btnLogout = document.getElementById("btnLogout");
 if (btnLogout) {
   btnLogout.addEventListener("click", () => {
-    sessionStorage.removeItem("ccrv41_admin_auth");
+    try {
+      sessionStorage.removeItem("ccrv41_admin_auth");
+    } catch (_) {}
     window.location.reload();
   });
+}
+
+let isAuthenticated = false;
+try {
+  isAuthenticated = sessionStorage.getItem("ccrv41_admin_auth") === "1";
+} catch (_) {
+  isAuthenticated = false;
+}
+
+if (isAuthenticated) {
+  openDashboard();
+} else {
+  showLoginView();
 }
 
 async function openDashboard() {
@@ -105,7 +124,7 @@ async function loadDossiers() {
   tbody.innerHTML = '<tr><td colspan="9">Chargement en cours...</td></tr>';
 
   try {
-    if (isFirebaseConfigured && db) {
+    if (db) {
       const q = query(collection(db, "inscriptions_2027"), orderBy("createdAt", "desc"));
       const snap = await getDocs(q);
       allDossiers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -406,7 +425,7 @@ if (btnDeleteSelectedEl) {
 
 async function deleteDossiersByIds(ids) {
   try {
-    if (isFirebaseConfigured && db) {
+    if (db) {
       if (ids.length === 1) {
         await deleteDoc(doc(db, "inscriptions_2027", ids[0]));
       } else {
@@ -433,8 +452,33 @@ async function deleteDossiersByIds(ids) {
 }
 
 // ============================================================================
-// GÉNÉRATION DU PDF SUR LE MODÈLE OFFICIEL VIA PDF-LIB
+// GÉNÉRATION DU PDF SUR LE MODÈLE OFFICIEL VIA PDF-LIB (CHARGEMENT À LA DEMANDE)
 // ============================================================================
+function ensurePdfLibLoaded() {
+  return new Promise((resolve, reject) => {
+    if (window.PDFLib) {
+      resolve(window.PDFLib);
+      return;
+    }
+    const existing = document.querySelector('script[data-pdflib-loader="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.PDFLib));
+      existing.addEventListener("error", () => reject(new Error("Impossible de charger pdf-lib.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = PDFLIB_CDN_URL;
+    script.async = true;
+    script.dataset.pdflibLoader = "1";
+    script.onload = () => {
+      if (window.PDFLib) resolve(window.PDFLib);
+      else reject(new Error("pdf-lib indisponible après chargement."));
+    };
+    script.onerror = () => reject(new Error("Échec du téléchargement de pdf-lib."));
+    document.head.appendChild(script);
+  });
+}
+
 function splitDateParts(isoOrFrDate) {
   if (!isoOrFrDate) return { day: "", month: "", year: "" };
   const raw = String(isoOrFrDate).trim();
@@ -489,11 +533,7 @@ function drawPdfMark(page, x, y, checked) {
 
 async function generateInsurancePdf(d) {
   try {
-    if (!window.PDFLib) {
-      alert("La bibliothèque pdf-lib n'est pas chargée. Vérifiez la balise script dans admin.html.");
-      return;
-    }
-
+    const PDFLib = await ensurePdfLibLoaded();
     const response = await fetch(TEMPLATE_PDF_URL, { cache: "no-store" });
     if (!response.ok) {
       throw new Error(
@@ -502,7 +542,7 @@ async function generateInsurancePdf(d) {
     }
 
     const existingPdfBytes = await response.arrayBuffer();
-    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
+    const { PDFDocument, StandardFonts, rgb } = PDFLib;
     const pdfDoc = await PDFDocument.load(existingPdfBytes);
     const pages = pdfDoc.getPages();
     const page = pages[pages.length - 1];
@@ -520,3 +560,155 @@ async function generateInsurancePdf(d) {
 
     const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
     const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
+
+    if (repFullName) {
+      page.drawText(repFullName, { x: 210, y: 458, size: 9.5, font: fontBold, color: textColor });
+    }
+
+    if (hasRep && d.rep1DateNaissance) {
+      drawDateInSlashes(page, d.rep1DateNaissance, 82, 106, 130, 439.5, fontBold, textColor);
+    }
+
+    page.drawText("CCRV41", { x: 242, y: 417.5, size: 9.5, font: fontBold, color: textColor });
+
+    drawPdfMark(page, 35.5, 382.5, true);
+    drawPdfMark(page, 35.5, 356.5, true);
+
+    const braquet = (d.formuleBraquet || "").toUpperCase();
+    drawPdfMark(page, 36.5, 318.5, Boolean(braquet));
+    drawPdfMark(page, 162, 318.5, braquet === "MB");
+    drawPdfMark(page, 219, 318.5, braquet === "PB");
+    drawPdfMark(page, 276, 318.5, braquet === "GB");
+
+    const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
+    const hasIJ = opts.some((o) => o.includes("Indemnite Journaliere") || o.includes("Indemnité Journalière"));
+    const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
+    const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
+
+    drawPdfMark(page, 36.5, 289.5, hasIJ);
+    drawPdfMark(page, 174, 289.5, hasDeces);
+    drawPdfMark(page, 303.5, 289.5, hasAucune);
+
+    page.drawText(d.faitA || "Saint-Laurent-Nouan", {
+      x: 66,
+      y: 261,
+      size: 9,
+      font: fontBold,
+      color: textColor
+    });
+
+    const dateSignatureSource =
+      d.faitLe || d.dateSignature || d.createdAt || new Date().toISOString().slice(0, 10);
+    const { day: sDay, month: sMonth, year: sYear } = splitDateParts(dateSignatureSource);
+    const dateSignatureText =
+      sDay && sMonth && sYear ? `${sDay}/${sMonth}/${sYear}` : formatDateFr(dateSignatureSource);
+
+    page.drawText(dateSignatureText, {
+      x: 248,
+      y: 261,
+      size: 9,
+      font: fontBold,
+      color: textColor
+    });
+
+    if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
+      try {
+        const isJpeg =
+          d.signatureDataUrl.startsWith("data:image/jpeg") ||
+          d.signatureDataUrl.startsWith("data:image/jpg");
+        const sigImage = isJpeg
+          ? await pdfDoc.embedJpg(d.signatureDataUrl)
+          : await pdfDoc.embedPng(d.signatureDataUrl);
+
+        page.drawImage(sigImage, {
+          x: 60,
+          y: 205,
+          width: 145,
+          height: 32
+        });
+      } catch (sigErr) {
+        console.warn("Impossible d'insérer la signature dans le PDF :", sigErr);
+      }
+    }
+
+    const pdfBytes = await pdfDoc.save();
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const safeNom = (d.nom || "ADHERENT").toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    const safePrenom = (d.prenom || "").toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    a.href = url;
+    a.download = `Declaration_Assurance_2027_${safeNom}_${safePrenom}.pdf`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) {
+    console.error("Erreur génération PDF :", err);
+    alert("Erreur lors de la génération du PDF : " + err.message);
+  }
+}
+
+["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener("input", renderTable);
+    el.addEventListener("change", renderTable);
+  }
+});
+
+const btnExportCsvEl = document.getElementById("btnExportCsv");
+if (btnExportCsvEl) {
+  btnExportCsvEl.addEventListener("click", () => {
+    const list = getFilteredDossiers();
+    if (list.length === 0) {
+      alert("Aucune donnée à exporter.");
+      return;
+    }
+
+    const headers = [
+      "Type", "Nom", "Prenom", "Date de naissance", "N Licence", "E-mail", "Telephone",
+      "Adresse", "Code postal", "Ville", "Activites", "Formule cotisation", "Revue",
+      "Montant total", "Mode paiement", "Braquet", "Honorabilite", "Droit image",
+      "Code/Statuts", "Reglement interieur", "Comm. coordonnees", "Fait a", "Le"
+    ];
+
+    const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+    const rows = list.map((d) => [
+      d.typeInscription,
+      d.nom,
+      d.prenom,
+      d.dateNaissance,
+      d.numLicence,
+      d.email,
+      d.telephone,
+      d.adresse,
+      d.codePostal,
+      d.ville,
+      Array.isArray(d.activites) ? d.activites.join(" / ") : "",
+      d.formuleCotisation,
+      d.abonnementRevue ? "Oui" : "Non",
+      d.montantTotal,
+      d.modePaiement,
+      d.formuleBraquet,
+      d.honorabilite,
+      d.droitImage,
+      d.respectCodeStatuts,
+      d.respectReglement,
+      d.commCoordonnees,
+      d.faitA,
+      d.faitLe
+    ]);
+
+    const csvContent =
+      "\uFEFF" +
+      [headers.map(escapeCsv).join(";"), ...rows.map((r) => r.map(escapeCsv).join(";"))].join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `CCRV41_inscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}
