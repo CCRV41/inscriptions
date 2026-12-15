@@ -296,17 +296,58 @@ async function deleteDossiersByIds(ids) {
 // Note : dans pdf-lib, l'origine (0, 0) est en BAS à GAUCHE de la page A4
 // (largeur ~ 595.28 pt, hauteur ~ 841.89 pt). Ajustez les coordonnées x / y
 // si votre PDF vierge a des marges légèrement différentes.
+function splitDateParts(isoOrFrDate) {
+  if (!isoOrFrDate) return { day: "", month: "", year: "" };
+  const raw = String(isoOrFrDate).trim();
+
+  // Format ISO AAAA-MM-JJ (éventuellement avec heure)
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return { year: isoMatch[1], month: isoMatch[2], day: isoMatch[3] };
+  }
+
+  // Format FR JJ/MM/AAAA
+  const frMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (frMatch) {
+    return { day: frMatch[1], month: frMatch[2], year: frMatch[3] };
+  }
+
+  // Objet Date ou timestamp Firestore
+  const dateObj =
+    typeof raw === "object" && typeof isoOrFrDate?.toDate === "function"
+      ? isoOrFrDate.toDate()
+      : new Date(raw);
+
+  if (!Number.isNaN(dateObj.getTime())) {
+    return {
+      day: String(dateObj.getDate()).padStart(2, "0"),
+      month: String(dateObj.getMonth() + 1).padStart(2, "0"),
+      year: String(dateObj.getFullYear())
+    };
+  }
+
+  return { day: "", month: "", year: "" };
+}
+
+function drawDateInSlashes(page, dateValue, xDay, xMonth, xYear, y, font, color) {
+  const { day, month, year } = splitDateParts(dateValue);
+  const opts = { size: 9, font, color };
+  if (day) page.drawText(day, { x: xDay, y, ...opts });
+  if (month) page.drawText(month, { x: xMonth, y, ...opts });
+  if (year) page.drawText(year, { x: xYear, y, ...opts });
+}
+
 function drawPdfMark(page, x, y, checked) {
   if (!checked) return;
   page.drawLine({
     start: { x: x + 1, y: y + 1 },
-    end: { x: x + 7, y: y + 7 },
-    thickness: 1.4
+    end: { x: x + 6.5, y: y + 6.5 },
+    thickness: 1.35
   });
   page.drawLine({
-    start: { x: x + 7, y: y + 1 },
-    end: { x: x + 1, y: y + 7 },
-    thickness: 1.4
+    start: { x: x + 6.5, y: y + 1 },
+    end: { x: x + 1, y: y + 6.5 },
+    thickness: 1.35
   });
 }
 
@@ -334,46 +375,41 @@ async function generateInsurancePdf(d) {
     const textColor = rgb(0.08, 0.12, 0.22);
 
     const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
-    const dobFr = formatDateFr(d.dateNaissance);
 
     // 1. Je soussigné(e) : _______________________
     if (fullName) {
-      page.drawText(fullName, { x: 115, y: 506, size: 9.5, font: fontBold, color: textColor });
+      page.drawText(fullName, { x: 118, y: 506, size: 9.5, font: fontBold, color: textColor });
     }
 
-    // 2. né(e) le : ____ / ____ / ____
-    if (dobFr) {
-      page.drawText(dobFr, { x: 76, y: 486, size: 9, font: fontBold, color: textColor });
-    }
+    // 2. né(e) le : [JJ] / [MM] / [AAAA] (sans slash dans les valeurs)
+    drawDateInSlashes(page, d.dateNaissance, 69, 94, 118, 486, fontBold, textColor);
 
     // 3. Pour le mineur représentant légal de _______________________
     const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
     const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
-    const repDobFr = hasRep && d.rep1DateNaissance ? formatDateFr(d.rep1DateNaissance) : "";
 
     if (repFullName) {
       page.drawText(repFullName, { x: 210, y: 458, size: 9.5, font: fontBold, color: textColor });
     }
 
-    // 4. Né(e) le : ____ / ____ / ____
-    if (repDobFr) {
-      page.drawText(repDobFr, { x: 76, y: 438, size: 9, font: fontBold, color: textColor });
+    // 4. Né(e) le : [JJ] / [MM] / [AAAA]
+    if (hasRep && d.rep1DateNaissance) {
+      drawDateInSlashes(page, d.rep1DateNaissance, 69, 94, 118, 438, fontBold, textColor);
     }
 
-    // 5. Licencié de la Fédération à (nom du Club) : _______________________
-    const clubText = `CCRV41${d.numLicence ? ` — Licence n° ${d.numLicence}` : ""}`;
-    page.drawText(clubText, { x: 235, y: 414, size: 9.5, font: fontBold, color: textColor });
+    // 5. Licencié de la Fédération à (nom du Club) : CCRV41 uniquement
+    page.drawText("CCRV41", { x: 235, y: 414, size: 9.5, font: fontBold, color: textColor });
 
-    // 6. Cases à cocher principales de déclaration (2 premières cases)
-    drawPdfMark(page, 35, 381, true);
-    drawPdfMark(page, 35, 355, true);
+    // 6. Cases à cocher principales de déclaration
+    drawPdfMark(page, 35.5, 382.5, true);
+    drawPdfMark(page, 35.5, 356.5, true);
 
     // 7. Formule : MB [ ]   PB [ ]   GB [ ]
     const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 35, 319, Boolean(braquet));
-    drawPdfMark(page, 161, 319, braquet === "MB");
-    drawPdfMark(page, 218, 319, braquet === "PB");
-    drawPdfMark(page, 275, 319, braquet === "GB");
+    drawPdfMark(page, 35.5, 320.5, Boolean(braquet));
+    drawPdfMark(page, 161.5, 320.5, braquet === "MB");
+    drawPdfMark(page, 218.5, 320.5, braquet === "PB");
+    drawPdfMark(page, 275.5, 320.5, braquet === "GB");
 
     // 8. Options : Indemnité Journalière forfaitaire | Complément Décès/Invalidité | Ne retenir aucune option...
     const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
@@ -381,11 +417,11 @@ async function generateInsurancePdf(d) {
     const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
     const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
 
-    drawPdfMark(page, 35, 290, hasIJ);
-    drawPdfMark(page, 173, 290, hasDeces);
-    drawPdfMark(page, 302, 290, hasAucune);
+    drawPdfMark(page, 35.5, 291.5, hasIJ);
+    drawPdfMark(page, 173.5, 291.5, hasDeces);
+    drawPdfMark(page, 302.5, 291.5, hasAucune);
 
-    // 9. Fait à ___________________ le ___________________
+    // 9. Fait à ___________________ le [date de saisie / signature du licencié]
     page.drawText(d.faitA || "Saint-Laurent-Nouan", {
       x: 66,
       y: 261,
@@ -393,15 +429,22 @@ async function generateInsurancePdf(d) {
       font: fontBold,
       color: textColor
     });
-    page.drawText(formatDateFr(d.faitLe) || formatDateFr(new Date().toISOString().slice(0, 10)), {
-      x: 244,
+
+    const dateSignatureSource =
+      d.faitLe || d.dateSignature || d.createdAt || new Date().toISOString().slice(0, 10);
+    const { day: sDay, month: sMonth, year: sYear } = splitDateParts(dateSignatureSource);
+    const dateSignatureText =
+      sDay && sMonth && sYear ? `${sDay}/${sMonth}/${sYear}` : formatDateFr(dateSignatureSource);
+
+    page.drawText(dateSignatureText, {
+      x: 248,
       y: 261,
       size: 9,
       font: fontBold,
       color: textColor
     });
 
-    // 10. Signature du licencié souscripteur (juste sous la ligne "Signature du licencié...")
+    // 10. Signature du licencié souscripteur
     if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
       try {
         const isJpeg =
