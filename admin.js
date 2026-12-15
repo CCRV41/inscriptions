@@ -336,81 +336,86 @@ async function generateInsurancePdf(d) {
     const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
     const dobFr = formatDateFr(d.dateNaissance);
 
-    // Je soussigné(e)
+    // 1. Je soussigné(e) : _______________________
     if (fullName) {
-      page.drawText(fullName, { x: 155, y: 632, size: 10.5, font: fontBold, color: textColor });
-    }
-    // né(e) le
-    if (dobFr) {
-      page.drawText(dobFr, { x: 105, y: 612, size: 10, font: fontBold, color: textColor });
+      page.drawText(fullName, { x: 118, y: 492, size: 10, font: fontBold, color: textColor });
     }
 
-    // Représentant légal (si mineur)
+    // 2. né(e) le : ____ / ____ / ____
+    if (dobFr) {
+      page.drawText(dobFr, { x: 85, y: 472, size: 9.5, font: fontBold, color: textColor });
+    }
+
+    // 3. Pour le mineur représentant légal de _______________________
     const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
     const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
     const repDobFr = hasRep && d.rep1DateNaissance ? formatDateFr(d.rep1DateNaissance) : "";
 
     if (repFullName) {
-      page.drawText(repFullName, { x: 225, y: 582, size: 10, font: fontBold, color: textColor });
+      page.drawText(repFullName, { x: 215, y: 444, size: 9.5, font: fontBold, color: textColor });
     }
+
+    // 4. Né(e) le : ____ / ____ / ____
     if (repDobFr) {
-      page.drawText(repDobFr, { x: 105, y: 562, size: 10, font: fontBold, color: textColor });
+      page.drawText(repDobFr, { x: 85, y: 424, size: 9.5, font: fontBold, color: textColor });
     }
 
-    // Licencié de la Fédération à (nom du Club)
+    // 5. Licencié de la Fédération à (nom du Club) : _______________________
     const clubText = `CCRV41${d.numLicence ? ` — Licence n° ${d.numLicence}` : ""}`;
-    page.drawText(clubText, { x: 245, y: 542, size: 10, font: fontBold, color: textColor });
+    page.drawText(clubText, { x: 235, y: 400, size: 9.5, font: fontBold, color: textColor });
 
-    // Cases à cocher principales de déclaration
-    drawPdfMark(page, 46, 502, true);
-    drawPdfMark(page, 46, 474, true);
+    // 6. Cases à cocher principales de déclaration (2 premières cases)
+    drawPdfMark(page, 36, 368, true);
+    drawPdfMark(page, 36, 342, true);
 
-    // Formule MB / PB / GB
+    // 7. Formule : MB [ ]   PB [ ]   GB [ ]
     const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 46, 444, Boolean(braquet));
-    drawPdfMark(page, 198, 444, braquet === "MB");
-    drawPdfMark(page, 252, 444, braquet === "PB");
-    drawPdfMark(page, 306, 444, braquet === "GB");
+    drawPdfMark(page, 36, 306, Boolean(braquet));
+    drawPdfMark(page, 162, 306, braquet === "MB");
+    drawPdfMark(page, 219, 306, braquet === "PB");
+    drawPdfMark(page, 276, 306, braquet === "GB");
 
-    // Options d'assurance
+    // 8. Options : Indemnité Journalière forfaitaire | Complément Décès/Invalidité | Ne retenir aucune option...
     const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
     const hasIJ = opts.some((o) => o.includes("Indemnite Journaliere") || o.includes("Indemnité Journalière"));
     const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
     const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
 
-    drawPdfMark(page, 46, 412, hasIJ);
-    drawPdfMark(page, 168, 412, hasDeces);
-    drawPdfMark(page, 294, 412, hasAucune);
+    drawPdfMark(page, 36, 276, hasIJ);
+    drawPdfMark(page, 174, 276, hasDeces);
+    drawPdfMark(page, 303, 276, hasAucune);
 
-    // Fait à / le
+    // 9. Fait à ___________________ le ___________________
     page.drawText(d.faitA || "Saint-Laurent-Nouan", {
-      x: 82,
-      y: 382,
-      size: 10,
+      x: 68,
+      y: 247,
+      size: 9.5,
       font: fontBold,
       color: textColor
     });
     page.drawText(formatDateFr(d.faitLe) || formatDateFr(new Date().toISOString().slice(0, 10)), {
       x: 245,
-      y: 382,
-      size: 10,
+      y: 247,
+      size: 9.5,
       font: fontBold,
       color: textColor
     });
 
-    // Signature manuscrite
+    // 10. Signature du licencié souscripteur (juste sous la ligne "Signature du licencié...")
     if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
       try {
-        const isJpeg = d.signatureDataUrl.startsWith("data:image/jpeg") || d.signatureDataUrl.startsWith("data:image/jpg");
+        const isJpeg =
+          d.signatureDataUrl.startsWith("data:image/jpeg") ||
+          d.signatureDataUrl.startsWith("data:image/jpg");
         const sigImage = isJpeg
           ? await pdfDoc.embedJpg(d.signatureDataUrl)
           : await pdfDoc.embedPng(d.signatureDataUrl);
 
         page.drawImage(sigImage, {
-          x: 75,
-          y: 315,
-          width: 170,
-          height: 45
+          x: 65,
+          y: 182,
+          width: 155,
+          height: 38
         });
       } catch (sigErr) {
         console.warn("Impossible d'insérer la signature dans le PDF :", sigErr);
