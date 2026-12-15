@@ -3,150 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Administration CCRV41 — Inscriptions</title>
+  <title>CCRV41 — Espace Bureau / Inscriptions 2027</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Bibliothèque jsPDF pour générer la Déclaration du licencié 2027 en PDF -->
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-  <style>
-    .admin-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-      margin-bottom: 1.25rem;
-    }
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 0.85rem;
-      margin-bottom: 1.25rem;
-    }
-    .stat-card {
-      background: #f8fafc;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 1rem;
-    }
-    .stat-card span {
-      display: block;
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-    .stat-card strong {
-      font-size: 1.45rem;
-      color: var(--primary);
-    }
-    .toolbar {
-      display: flex;
-      gap: 0.65rem;
-      flex-wrap: wrap;
-      align-items: center;
-      margin-bottom: 1rem;
-    }
-    .toolbar input,
-    .toolbar select {
-      max-width: 280px;
-    }
-    .bulk-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-      background: #fff7ed;
-      border: 1px solid #fed7aa;
-      border-radius: 8px;
-      padding: 0.65rem 0.9rem;
-      margin-bottom: 0.85rem;
-      font-size: 0.88rem;
-    }
-    .table-responsive {
-      width: 100%;
-      overflow-x: auto;
-    }
-    .data-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.86rem;
-    }
-    .data-table th,
-    .data-table td {
-      border: 1px solid var(--border);
-      padding: 0.55rem 0.65rem;
-      text-align: left;
-      vertical-align: middle;
-    }
-    .data-table th {
-      background: var(--primary);
-      color: #fff;
-    }
-    .sig-thumb {
-      max-height: 44px;
-      max-width: 120px;
-      border: 1px solid #cbd5e1;
-      background: #fff;
-      border-radius: 4px;
-      padding: 2px;
-    }
-    .action-group {
-      display: flex;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-    .btn-pdf {
-      background: #dc2626;
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 0.45rem 0.75rem;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .btn-pdf:hover {
-      background: #b91c1c;
-    }
-    .btn-delete {
-      background: #fff;
-      color: #b91c1c;
-      border: 1px solid #fca5a5;
-      border-radius: 6px;
-      padding: 0.45rem 0.7rem;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .btn-delete:hover {
-      background: #fef2f2;
-      border-color: #dc2626;
-    }
-    .btn-delete-bulk {
-      background: #b91c1c;
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      padding: 0.5rem 0.85rem;
-      font-size: 0.85rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .btn-delete-bulk:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-    .login-box {
-      max-width: 420px;
-      margin: 2rem auto;
-    }
-    @media (max-width: 680px) {
-      .stats-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-  </style>
 </head>
 <body>
   <header class="club-header">
@@ -154,8 +13,8 @@
       <div class="club-title">
         <span class="badge-ffvelo">CCRV41</span>
         <div>
-          <h1>Espace Bureau — Gestion des inscriptions</h1>
-          <p>Consultation, suivi des paiements, export CSV, PDF Assurance et suppression</p>
+          <h1>Espace Bureau — Inscriptions 2027</h1>
+          <p>Consultation des dossiers, gestion des doublons, export et génération de la déclaration d'assurance</p>
         </div>
       </div>
       <a href="index.html" class="btn btn-outline" style="text-decoration:none;">← Formulaire public</a>
@@ -163,63 +22,68 @@
   </header>
 
   <main class="container">
-    <!-- Écran de connexion bureau -->
-    <section id="loginSection" class="form-page active login-box">
-      <h2>Connexion Bureau</h2>
-      <p class="hint">Saisissez le mot de passe du bureau du club pour accéder aux dossiers.</p>
-      <form id="loginForm">
-        <label for="adminPass">Mot de passe *</label>
-        <input type="password" id="adminPass" required placeholder="Mot de passe bureau" />
-        <div style="margin-top: 1rem;">
-          <button type="submit" class="btn btn-primary" style="width:100%;">Accéder au tableau de bord</button>
+    <!-- Connexion Bureau -->
+    <section id="loginSection" class="form-page active">
+      <h2>Accès réservé au Bureau</h2>
+      <p class="hint">Saisissez le mot de passe du bureau pour accéder aux inscriptions enregistrées.</p>
+      <form id="loginForm" style="max-width:420px;">
+        <label for="adminPass">Mot de passe bureau *</label>
+        <input type="password" id="adminPass" required placeholder="••••••••" />
+        <div style="margin-top:1rem;">
+          <button type="submit" class="btn btn-primary">Se connecter</button>
         </div>
-        <p id="loginError" class="status-msg" style="color:#b91c1c;"></p>
+        <p id="loginError" class="status-msg err"></p>
       </form>
     </section>
 
     <!-- Tableau de bord -->
     <section id="dashboardSection" class="form-page">
-      <div class="admin-top">
-        <h2>Dossiers d'inscription enregistrés</h2>
-        <div class="toolbar" style="margin:0;">
-          <button type="button" class="btn btn-success" id="btnExportCsv">Exporter en CSV (Excel)</button>
-          <button type="button" class="btn btn-secondary" id="btnLogout">Déconnexion</button>
+      <div class="admin-toolbar">
+        <div>
+          <h2 style="margin:0;">Inscriptions enregistrées (2027)</h2>
+          <p class="hint" style="margin:0.25rem 0 0;">
+            En cas de plusieurs lignes pour un même adhérent, la date de saisie est affichée et la version la plus récente fait référence.
+          </p>
+        </div>
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+          <button type="button" id="btnExportCsv" class="btn btn-outline">Exporter CSV</button>
+          <button type="button" id="btnLogout" class="btn btn-outline">Déconnexion</button>
         </div>
       </div>
 
       <div class="stats-grid">
         <div class="stat-card">
-          <span>Total dossiers</span>
-          <strong id="statCount">0</strong>
+          <div class="label">Inscriptions affichées</div>
+          <div class="value" id="statCount">0</div>
         </div>
         <div class="stat-card">
-          <span>Renouvellements</span>
-          <strong id="statRenewals">0</strong>
+          <div class="label">Renouvellements</div>
+          <div class="value" id="statRenewals">0</div>
         </div>
         <div class="stat-card">
-          <span>Total cotisations annoncées</span>
-          <strong id="statTotal">0,00 €</strong>
+          <div class="label">Total cotisations</div>
+          <div class="value" id="statTotal">0,00 €</div>
         </div>
       </div>
 
-      <div class="toolbar">
-        <input type="text" id="filterSearch" placeholder="Rechercher nom, prénom, licence, e-mail..." />
+      <div class="filters-bar">
+        <input type="text" id="filterSearch" placeholder="Rechercher nom, prénom, n° licence, email..." />
         <select id="filterType">
-          <option value="">Tous les types</option>
+          <option value="">Tous types d'inscription</option>
           <option value="Nouvelle adhésion">Nouvelle adhésion</option>
           <option value="Renouvellement">Renouvellement</option>
         </select>
         <select id="filterPaiement">
-          <option value="">Tous les paiements</option>
+          <option value="">Tous modes de paiement</option>
           <option value="Virement">Virement</option>
           <option value="Chèque">Chèque</option>
           <option value="Espèces">Espèces</option>
         </select>
       </div>
 
-      <div class="bulk-bar">
-        <span id="selectedCountLabel">0 ligne(s) sélectionnée(s)</span>
-        <button type="button" class="btn-delete-bulk" id="btnDeleteSelected" disabled>
+      <div class="bulk-actions-bar" style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+        <span id="selectedCountLabel" class="hint" style="margin:0;">0 ligne(s) sélectionnée(s)</span>
+        <button type="button" id="btnDeleteSelected" class="btn btn-delete" disabled>
           Supprimer la sélection
         </button>
       </div>
@@ -236,12 +100,13 @@
               <th>Type</th>
               <th>Activités & Formule</th>
               <th>Montant / Mode</th>
+              <th>Date de saisie</th>
               <th>Signature</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody id="dossiersBody">
-            <tr><td colspan="8">Chargement des dossiers...</td></tr>
+            <tr><td colspan="9">Chargement des dossiers...</td></tr>
           </tbody>
         </table>
       </div>
