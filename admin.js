@@ -300,19 +300,16 @@ function splitDateParts(isoOrFrDate) {
   if (!isoOrFrDate) return { day: "", month: "", year: "" };
   const raw = String(isoOrFrDate).trim();
 
-  // Format ISO AAAA-MM-JJ (éventuellement avec heure)
   const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (isoMatch) {
     return { year: isoMatch[1], month: isoMatch[2], day: isoMatch[3] };
   }
 
-  // Format FR JJ/MM/AAAA
   const frMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
   if (frMatch) {
     return { day: frMatch[1], month: frMatch[2], year: frMatch[3] };
   }
 
-  // Objet Date ou timestamp Firestore
   const dateObj =
     typeof raw === "object" && typeof isoOrFrDate?.toDate === "function"
       ? isoOrFrDate.toDate()
@@ -381,8 +378,8 @@ async function generateInsurancePdf(d) {
       page.drawText(fullName, { x: 118, y: 506, size: 9.5, font: fontBold, color: textColor });
     }
 
-    // 2. né(e) le : [JJ] / [MM] / [AAAA] (sans slash dans les valeurs)
-    drawDateInSlashes(page, d.dateNaissance, 69, 94, 118, 486, fontBold, textColor);
+    // 2. né(e) le : [JJ] / [MM] / [AAAA] bien calés entre les slashs
+    drawDateInSlashes(page, d.dateNaissance, 78, 102, 126, 487.5, fontBold, textColor);
 
     // 3. Pour le mineur représentant légal de _______________________
     const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
@@ -394,11 +391,11 @@ async function generateInsurancePdf(d) {
 
     // 4. Né(e) le : [JJ] / [MM] / [AAAA]
     if (hasRep && d.rep1DateNaissance) {
-      drawDateInSlashes(page, d.rep1DateNaissance, 69, 94, 118, 438, fontBold, textColor);
+      drawDateInSlashes(page, d.rep1DateNaissance, 78, 102, 126, 439.5, fontBold, textColor);
     }
 
-    // 5. Licencié de la Fédération à (nom du Club) : CCRV41 uniquement
-    page.drawText("CCRV41", { x: 235, y: 414, size: 9.5, font: fontBold, color: textColor });
+    // 5. Licencié de la Fédération à (nom du Club) : CCRV41 sur la ligne
+    page.drawText("CCRV41", { x: 242, y: 416.5, size: 9.5, font: fontBold, color: textColor });
 
     // 6. Cases à cocher principales de déclaration
     drawPdfMark(page, 35.5, 382.5, true);
@@ -406,10 +403,10 @@ async function generateInsurancePdf(d) {
 
     // 7. Formule : MB [ ]   PB [ ]   GB [ ]
     const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 35.5, 320.5, Boolean(braquet));
-    drawPdfMark(page, 161.5, 320.5, braquet === "MB");
-    drawPdfMark(page, 218.5, 320.5, braquet === "PB");
-    drawPdfMark(page, 275.5, 320.5, braquet === "GB");
+    drawPdfMark(page, 36.5, 319.5, Boolean(braquet));
+    drawPdfMark(page, 162, 319.5, braquet === "MB");
+    drawPdfMark(page, 219, 319.5, braquet === "PB");
+    drawPdfMark(page, 276, 319.5, braquet === "GB");
 
     // 8. Options : Indemnité Journalière forfaitaire | Complément Décès/Invalidité | Ne retenir aucune option...
     const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
@@ -417,9 +414,9 @@ async function generateInsurancePdf(d) {
     const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
     const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
 
-    drawPdfMark(page, 35.5, 291.5, hasIJ);
-    drawPdfMark(page, 173.5, 291.5, hasDeces);
-    drawPdfMark(page, 302.5, 291.5, hasAucune);
+    drawPdfMark(page, 36.5, 290.5, hasIJ);
+    drawPdfMark(page, 174, 290.5, hasDeces);
+    drawPdfMark(page, 303.5, 290.5, hasAucune);
 
     // 9. Fait à ___________________ le [date de saisie / signature du licencié]
     page.drawText(d.faitA || "Saint-Laurent-Nouan", {
