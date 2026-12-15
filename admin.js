@@ -125,10 +125,23 @@ async function loadDossiers() {
       try {
         const q = query(collection(db, COLLECTION_NAME), orderBy("createdAt", "desc"));
         snap = await getDocs(q);
-      } catch (_) {
+      } catch (orderErr) {
+        console.warn("Requête sans orderBy :", orderErr);
         snap = await getDocs(collection(db, COLLECTION_NAME));
       }
-      loaded = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+
+      loaded = snap.docs.map((docSnap) => ({
+        id: docSnap.id,
+        ...docSnap.data()
+      }));
+
+      if (loaded.length === 0) {
+        const fallbackSnap = await getDocs(collection(db, COLLECTION_NAME));
+        loaded = fallbackSnap.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data()
+        }));
+      }
     } else {
       loaded = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
     }
@@ -142,7 +155,7 @@ async function loadDossiers() {
     renderTable();
   } catch (err) {
     console.error("Erreur chargement dossiers :", err);
-    tbody.innerHTML = `<tr><td colspan="9">Erreur de chargement : ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Erreur de chargement Firestore : ${err.message}</td></tr>`;
   }
 }
 
@@ -554,189 +567,3 @@ function drawPdfMark(page, x, y, checked) {
   });
   page.drawLine({
     start: { x: x + 6.5, y: y + 1 },
-    end: { x: x + 1, y: y + 6.5 },
-    thickness: 1.35
-  });
-}
-
-async function generateInsurancePdf(d) {
-  try {
-    const PDFLib = await ensurePdfLibLoaded();
-    const response = await fetch(TEMPLATE_PDF_URL, { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(
-        `Impossible de charger le modèle PDF (${TEMPLATE_PDF_URL}, statut ${response.status}). Vérifiez qu'il est bien déposé à la racine du site.`
-      );
-    }
-
-    const existingPdfBytes = await response.arrayBuffer();
-    const { PDFDocument, StandardFonts, rgb } = PDFLib;
-    const pdfDoc = await PDFDocument.load(existingPdfBytes);
-    const pages = pdfDoc.getPages();
-    const page = pages[pages.length - 1];
-
-    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const textColor = rgb(0.08, 0.12, 0.22);
-
-    const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
-
-    if (fullName) {
-      page.drawText(fullName, { x: 118, y: 506, size: 9.5, font: fontBold, color: textColor });
-    }
-
-    drawDateInSlashes(page, d.dateNaissance, 82, 106, 130, 487.5, fontBold, textColor);
-
-    const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
-    const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
-
-    if (repFullName) {
-      page.drawText(repFullName, { x: 210, y: 458, size: 9.5, font: fontBold, color: textColor });
-    }
-
-    if (hasRep && d.rep1DateNaissance) {
-      drawDateInSlashes(page, d.rep1DateNaissance, 82, 106, 130, 439.5, fontBold, textColor);
-    }
-
-    page.drawText("CCRV41", { x: 242, y: 417.5, size: 9.5, font: fontBold, color: textColor });
-
-    drawPdfMark(page, 35.5, 382.5, true);
-    drawPdfMark(page, 35.5, 356.5, true);
-
-    const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 36.5, 318.5, Boolean(braquet));
-    drawPdfMark(page, 162, 318.5, braquet === "MB");
-    drawPdfMark(page, 219, 318.5, braquet === "PB");
-    drawPdfMark(page, 276, 318.5, braquet === "GB");
-
-    const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
-    const hasIJ = opts.some((o) => o.includes("Indemnite Journaliere") || o.includes("Indemnité Journalière"));
-    const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
-    const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
-
-    drawPdfMark(page, 36.5, 289.5, hasIJ);
-    drawPdfMark(page, 174, 289.5, hasDeces);
-    drawPdfMark(page, 303.5, 289.5, hasAucune);
-
-    page.drawText(d.faitA || "Saint-Laurent-Nouan", {
-      x: 66,
-      y: 261,
-      size: 9,
-      font: fontBold,
-      color: textColor
-    });
-
-    const dateSignatureSource =
-      d.faitLe || d.dateSignature || d.createdAt || new Date().toISOString().slice(0, 10);
-    const { day: sDay, month: sMonth, year: sYear } = splitDateParts(dateSignatureSource);
-    const dateSignatureText =
-      sDay && sMonth && sYear ? `${sDay}/${sMonth}/${sYear}` : formatDateFr(dateSignatureSource);
-
-    page.drawText(dateSignatureText, {
-      x: 248,
-      y: 261,
-      size: 9,
-      font: fontBold,
-      color: textColor
-    });
-
-    if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
-      try {
-        const isJpeg =
-          d.signatureDataUrl.startsWith("data:image/jpeg") ||
-          d.signatureDataUrl.startsWith("data:image/jpg");
-        const sigImage = isJpeg
-          ? await pdfDoc.embedJpg(d.signatureDataUrl)
-          : await pdfDoc.embedPng(d.signatureDataUrl);
-
-        page.drawImage(sigImage, {
-          x: 60,
-          y: 205,
-          width: 145,
-          height: 32
-        });
-      } catch (sigErr) {
-        console.warn("Impossible d'insérer la signature dans le PDF :", sigErr);
-      }
-    }
-
-    const pdfBytes = await pdfDoc.save();
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const safeNom = (d.nom || "ADHERENT").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    const safePrenom = (d.prenom || "").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    a.href = url;
-    a.download = `Declaration_Assurance_2027_${safeNom}_${safePrenom}.pdf`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (err) {
-    console.error("Erreur génération PDF :", err);
-    alert("Erreur lors de la génération du PDF : " + err.message);
-  }
-}
-
-["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
-  const el = document.getElementById(id);
-  if (el) {
-    el.addEventListener("input", renderTable);
-    el.addEventListener("change", renderTable);
-  }
-});
-
-const btnExportCsvEl = document.getElementById("btnExportCsv");
-if (btnExportCsvEl) {
-  btnExportCsvEl.addEventListener("click", () => {
-    const list = getFilteredDossiers();
-    if (list.length === 0) {
-      alert("Aucune donnée à exporter.");
-      return;
-    }
-
-    const headers = [
-      "Type", "Nom", "Prenom", "Date de naissance", "N Licence", "E-mail", "Telephone",
-      "Adresse", "Code postal", "Ville", "Activites", "Formule cotisation", "Revue",
-      "Montant total", "Mode paiement", "Braquet", "Honorabilite", "Droit image",
-      "Code/Statuts", "Reglement interieur", "Comm. coordonnees", "Fait a", "Le"
-    ];
-
-    const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-
-    const rows = list.map((d) => [
-      d.typeInscription,
-      d.nom,
-      d.prenom,
-      d.dateNaissance,
-      d.numLicence,
-      d.email,
-      d.telephone,
-      d.adresse,
-      d.codePostal,
-      d.ville,
-      Array.isArray(d.activites) ? d.activites.join(" / ") : "",
-      d.formuleCotisation,
-      d.abonnementRevue ? "Oui" : "Non",
-      d.montantTotal,
-      d.modePaiement,
-      d.formuleBraquet,
-      d.honorabilite,
-      d.droitImage,
-      d.respectCodeStatuts,
-      d.respectReglement,
-      d.commCoordonnees,
-      d.faitA,
-      d.faitLe
-    ]);
-
-    const csvContent =
-      "\uFEFF" +
-      [headers.map(escapeCsv).join(";"), ...rows.map((r) => r.map(escapeCsv).join(";"))].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CCRV41_inscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-}
