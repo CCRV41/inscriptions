@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE
+// 1. CONFIGURATION FIREBASE & COLLECTIONS
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -20,6 +20,7 @@ const firebaseConfig = {
 };
 
 const COLLECTION_NAME = "inscriptions_2027";
+const IMPORTED_COLLECTION_NAME = "adherents_importes";
 const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
 
 let db = null;
@@ -236,7 +237,7 @@ syncEfvSectionVisibility();
 updateTotalMontant();
 
 // ============================================================================
-// 4. RECHERCHE & PRÉ-REMPLISSAGE D'UN DOSSIER EXISTANT (LICENCE OU NOM + PRÉNOM)
+// 4. RECHERCHE (INSCRIPTIONS_2027 + BASE IMPORTÉE) & PRÉ-REMPLISSAGE
 // ============================================================================
 function normalizeText(str) {
   return String(str || "")
@@ -254,280 +255,35 @@ function normalizeLicence(lic) {
     .replace(/[^A-Z0-9]/g, "");
 }
 
+function normalizeRecordFields(raw, sourceLabel) {
+  const licence =
+    raw.numLicence ?? raw.numeroLicence ?? raw.numero_licence ?? raw.licence ?? "";
+  const dobRaw = raw.dateNaissance ?? raw.date_naissance ?? raw.naissance ?? "";
+  let dobFormatted = "";
+  if (dobRaw) {
+    const str = String(dobRaw).trim();
+    const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const frMatch = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+    if (isoMatch) dobFormatted = `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+    else if (frMatch) dobFormatted = `${frMatch[3]}-${frMatch[2]}-${frMatch[1]}`;
+    else dobFormatted = str;
+  }
+
+  return {
+    ...raw,
+    _sourceLabel: sourceLabel,
+    numLicence: String(licence || "").trim(),
+    nom: String(raw.nom ?? raw.lastName ?? "").trim(),
+    prenom: String(raw.prenom ?? raw.firstName ?? "").trim(),
+    dateNaissance: dobFormatted,
+    email: String(raw.email ?? raw.mail ?? "").trim(),
+    telephone: String(raw.telephone ?? raw.tel ?? raw.portable ?? "").trim(),
+    adresse: String(raw.adresse ?? raw.rue ?? "").trim(),
+    codePostal: String(raw.codePostal ?? raw.code_postal ?? raw.cp ?? "").trim(),
+    ville: String(raw.ville ?? raw.commune ?? "").trim()
+  };
+}
+
 function getDossierTimestamp(d) {
   if (d.createdAt) {
-    if (typeof d.createdAt.toDate === "function") return d.createdAt.toDate().getTime();
-    if (typeof d.createdAt.seconds === "number") return d.createdAt.seconds * 1000;
-    const t = new Date(d.createdAt).getTime();
-    if (!Number.isNaN(t)) return t;
-  }
-  if (d.faitLe) {
-    const t = new Date(d.faitLe).getTime();
-    if (!Number.isNaN(t)) return t;
-  }
-  return 0;
-}
-
-async function fetchAllCandidateDossiers() {
-  let records = [];
-  if (db) {
-    const snap = await getDocs(collection(db, COLLECTION_NAME));
-    records = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
-  }
-  try {
-    const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
-    if (Array.isArray(localList)) {
-      const existingIds = new Set(records.map((r) => r.id));
-      localList.forEach((item) => {
-        if (!existingIds.has(item.id)) records.push(item);
-      });
-    }
-  } catch (_) {}
-
-  records.sort((a, b) => getDossierTimestamp(b) - getDossierTimestamp(a));
-  return records;
-}
-
-function setSelectValueIfExists(selectId, value) {
-  const el = document.getElementById(selectId);
-  if (!el || value === undefined || value === null || value === "") return;
-  const optionExists = [...el.options].some((opt) => opt.value === value);
-  if (optionExists) {
-    el.value = value;
-  }
-}
-
-function fillFormFromDossier(d) {
-  const setVal = (id, val) => {
-    const el = document.getElementById(id);
-    if (el && val !== undefined && val !== null) el.value = val;
-  };
-
-  setVal("numLicence", d.numLicence || "");
-  setVal("nom", d.nom || "");
-  setVal("prenom", d.prenom || "");
-  setVal("dateNaissance", d.dateNaissance || "");
-  setVal("email", d.email || "");
-  setVal("telephone", d.telephone || "");
-  setVal("adresse", d.adresse || "");
-  setVal("codePostal", d.codePostal || "");
-  setVal("ville", d.ville || "");
-
-  const acts = Array.isArray(d.activites) ? d.activites : [];
-  document.querySelectorAll('input[name="activites"]').forEach((cb) => {
-    cb.checked = acts.includes(cb.value);
-  });
-
-  setSelectValueIfExists("formuleCotisation", d.formuleCotisation);
-  setSelectValueIfExists("formuleBraquet", d.formuleBraquet || "PB");
-  setSelectValueIfExists("modePaiement", d.modePaiement || "Virement");
-
-  const revueEl = document.getElementById("abonnementRevue");
-  if (revueEl) revueEl.checked = Boolean(d.abonnementRevue);
-
-  const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
-  document.querySelectorAll('input[name="optionsAssurance"]').forEach((cb) => {
-    cb.checked = opts.includes(cb.value);
-  });
-
-  setVal("rep1Nom", d.rep1Nom || "");
-  setVal("rep1Prenom", d.rep1Prenom || "");
-  setVal("rep1DateNaissance", d.rep1DateNaissance || "");
-
-  if (d.autorisationParentale && typeof d.autorisationParentale === "object") {
-    setSelectValueIfExists("efvAuthActivites", d.autorisationParentale.activitesEncadrees);
-    setSelectValueIfExists("efvAuthSoins", d.autorisationParentale.soinsUrgence);
-    setSelectValueIfExists("efvAuthTrajetAutonome", d.autorisationParentale.trajetAutonome);
-    setSelectValueIfExists("efvAuthVehiculeEncadrant", d.autorisationParentale.vehiculeEncadrant);
-    setSelectValueIfExists(
-      "efvHonneurSanteReglements",
-      d.autorisationParentale.honneurSanteReglements
-    );
-    setSelectValueIfExists("efvCodeRoute", d.autorisationParentale.codeRoute);
-    setSelectValueIfExists("efvReglementClubEfv", d.autorisationParentale.reglementClubEfv);
-    setSelectValueIfExists("efvCommCoordonnees", d.autorisationParentale.commCoordonnees);
-  }
-
-  if (d.questionnaireSanteJeune && typeof d.questionnaireSanteJeune === "object") {
-    setSelectValueIfExists("qSanteReponses", d.questionnaireSanteJeune.resultat);
-    setSelectValueIfExists("qSanteAttestationHonneur", d.questionnaireSanteJeune.attestationHonneur);
-  }
-
-  if (d.ficheSanitaire && typeof d.ficheSanitaire === "object") {
-    setSelectValueIfExists("fsSexe", d.ficheSanitaire.sexe);
-    setVal("fsVaccinsDates", d.ficheSanitaire.vaccinationsDates || "");
-    setVal("fsMotifNonVaccination", d.ficheSanitaire.motifNonVaccination || "");
-    setVal("fsMaladiesEues", d.ficheSanitaire.maladiesEues || "");
-    setVal("fsAsthme", d.ficheSanitaire.asthme || "");
-    setVal("fsPathologie", d.ficheSanitaire.pathologie || "");
-    setVal("fsAllergies", d.ficheSanitaire.allergies || "");
-    setVal("fsTraitement", d.ficheSanitaire.traitement || "");
-    setVal("fsAntecedents", d.ficheSanitaire.antecedents || "");
-    setVal("fsContactNomPrenom", d.ficheSanitaire.contactNomPrenom || "");
-    setVal("fsTelFixe", d.ficheSanitaire.telFixe || "");
-    setVal("fsTelPortable", d.ficheSanitaire.telPortable || "");
-    setVal("fsAdresseSejour", d.ficheSanitaire.adresseSejour || "");
-  }
-
-  setSelectValueIfExists("art22Accepte", d.reglementEfvAccepte);
-  setVal("art22ParentMention", d.art22ParentMention || "");
-  setVal("art22AdherentMention", d.art22AdherentMention || "");
-
-  setSelectValueIfExists("honorabilite", d.honorabilite || "Conforme");
-  setSelectValueIfExists("droitImage", d.droitImage || "Accepté");
-  setSelectValueIfExists("respectCodeStatuts", d.respectCodeStatuts || "OUI");
-  setSelectValueIfExists("respectReglement", d.respectReglement || "OUI");
-  setSelectValueIfExists("commCoordonnees", d.commCoordonnees || "Autorisée");
-  setVal("faitA", d.faitA || "Saint-Laurent-Nouan");
-
-  matchedDossierLoaded = true;
-  setValidationSansModificationVisibility(true, true);
-  syncEfvSectionVisibility();
-  updateTotalMontant();
-}
-
-function renderLookupMatches(matches) {
-  if (!lookupResultsListEl) return;
-  if (!matches || matches.length <= 1) {
-    lookupResultsListEl.style.display = "none";
-    lookupResultsListEl.innerHTML = "";
-    return;
-  }
-
-  lookupResultsListEl.style.display = "block";
-  lookupResultsListEl.innerHTML =
-    `<div style="font-size:0.85rem; font-weight:600; margin-bottom:0.35rem;">Plusieurs saisies trouvées (la plus récente est appliquée par défaut) :</div>` +
-    matches
-      .map((item, idx) => {
-        const dtLabel = getDossierTimestamp(item)
-          ? new Date(getDossierTimestamp(item)).toLocaleString("fr-FR")
-          : "Date inconnue";
-        return `
-          <button type="button" class="btn btn-outline" data-match-idx="${idx}" style="margin:0 0.4rem 0.4rem 0; font-size:0.82rem; min-height:34px; padding:0.3rem 0.65rem;">
-            ${(item.nom || "").toUpperCase()} ${item.prenom || ""} — Licence ${item.numLicence || "—"} (${dtLabel})
-          </button>
-        `;
-      })
-      .join("");
-
-  lookupResultsListEl.querySelectorAll("[data-match-idx]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const chosen = matches[Number(btn.dataset.matchIdx)];
-      if (chosen) {
-        fillFormFromDossier(chosen);
-        if (lookupStatusEl) {
-          lookupStatusEl.textContent = `Dossier sélectionné : ${(chosen.nom || "").toUpperCase()} ${chosen.prenom || ""} (Licence ${chosen.numLicence || "—"})`;
-          lookupStatusEl.className = "status-msg ok";
-        }
-      }
-    });
-  });
-}
-
-async function handleSearchDossier() {
-  const licQuery = normalizeLicence(lookupLicenceEl?.value || "");
-  const nomQuery = normalizeText(lookupNomEl?.value || "");
-  const prenomQuery = normalizeText(lookupPrenomEl?.value || "");
-
-  const hasFullName = Boolean(nomQuery && prenomQuery);
-
-  if (!licQuery && !hasFullName) {
-    matchedDossierLoaded = false;
-    setValidationSansModificationVisibility(false, true);
-    if (lookupStatusEl) {
-      lookupStatusEl.textContent = "Saisissez un numéro de licence ou l'ensemble Nom et Prénom.";
-      lookupStatusEl.className = "status-msg err";
-    }
-    return;
-  }
-
-  if (lookupStatusEl) {
-    lookupStatusEl.textContent = "Recherche en cours...";
-    lookupStatusEl.className = "status-msg";
-  }
-
-  try {
-    const all = await fetchAllCandidateDossiers();
-
-    let matches = [];
-    if (licQuery) {
-      matches = all.filter((d) => normalizeLicence(d.numLicence) === licQuery);
-    }
-
-    if (matches.length === 0 && hasFullName) {
-      matches = all.filter(
-        (d) => normalizeText(d.nom) === nomQuery && normalizeText(d.prenom) === prenomQuery
-      );
-    }
-
-    if (matches.length === 0) {
-      matchedDossierLoaded = false;
-      setValidationSansModificationVisibility(false, true);
-      renderLookupMatches([]);
-      if (lookupStatusEl) {
-        lookupStatusEl.textContent = "Aucun dossier trouvé avec ces critères.";
-        lookupStatusEl.className = "status-msg err";
-      }
-      return;
-    }
-
-    const latest = matches[0];
-    fillFormFromDossier(latest);
-    renderLookupMatches(matches);
-
-    if (lookupStatusEl) {
-      const suffix =
-        matches.length > 1 ? ` (${matches.length} saisies trouvées, version la plus récente chargée)` : "";
-      lookupStatusEl.textContent = `Dossier chargé : ${(latest.nom || "").toUpperCase()} ${latest.prenom || ""} — Licence ${latest.numLicence || "—"}${suffix}`;
-      lookupStatusEl.className = "status-msg ok";
-    }
-  } catch (err) {
-    console.error("Erreur recherche dossier :", err);
-    matchedDossierLoaded = false;
-    setValidationSansModificationVisibility(false, true);
-    if (lookupStatusEl) {
-      lookupStatusEl.textContent = "Erreur lors de la recherche : " + err.message;
-      lookupStatusEl.className = "status-msg err";
-    }
-  }
-}
-
-if (btnSearchDossierEl) {
-  btnSearchDossierEl.addEventListener("click", handleSearchDossier);
-}
-
-[lookupLicenceEl, lookupNomEl, lookupPrenomEl].forEach((el) => {
-  if (!el) return;
-  el.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      handleSearchDossier();
-    }
-  });
-});
-
-if (btnClearLookupEl) {
-  btnClearLookupEl.addEventListener("click", () => {
-    if (lookupLicenceEl) lookupLicenceEl.value = "";
-    if (lookupNomEl) lookupNomEl.value = "";
-    if (lookupPrenomEl) lookupPrenomEl.value = "";
-    if (lookupStatusEl) lookupStatusEl.textContent = "";
-    matchedDossierLoaded = false;
-    setValidationSansModificationVisibility(false, true);
-    renderLookupMatches([]);
-  });
-}
-
-// ============================================================================
-// 5. ENREGISTREMENT DE L'INSCRIPTION / DU RENOUVELLEMENT
-// ============================================================================
-const inscriptionForm = document.getElementById("inscriptionForm");
-const formStatusEl = document.getElementById("formStatus");
-
-if (inscriptionForm) {
-  inscriptionForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-
-    if (!hasSignature || !canvas) {
-      if (formStatusEl) {
-        formStatusEl
+    if (typeof d.createdAt.
