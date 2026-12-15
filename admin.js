@@ -22,7 +22,10 @@ const firebaseConfig = {
   appId: "1:576192525543:web:f82f0cb3fff046daef9e42"
 };
 
-const BUREAU_PASSWORD = "CCRV41";
+const BUREAU_PASSWORD = "CCRV41-admin";
+const COLLECTION_NAME = "inscriptions_2027";
+const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
+const TOMBSTONE_STORAGE_KEY = "ccrv41_deleted_ids_2027";
 const TEMPLATE_PDF_URL = "./declaration-licencie-2027.pdf";
 const PDFLIB_CDN_URL = "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js";
 
@@ -45,6 +48,35 @@ const loginForm = document.getElementById("loginForm");
 const adminPassInput = document.getElementById("adminPass");
 const loginError = document.getElementById("loginError");
 
+try {
+  sessionStorage.removeItem("ccrv41_admin_auth");
+} catch (_) {}
+
+function getTombstoneIds() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TOMBSTONE_STORAGE_KEY) || "[]");
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function addTombstoneIds(ids) {
+  try {
+    const set = getTombstoneIds();
+    ids.forEach((id) => set.add(id));
+    localStorage.setItem(TOMBSTONE_STORAGE_KEY, JSON.stringify([...set]));
+  } catch (_) {}
+}
+
+function removeTombstoneIds(ids) {
+  try {
+    const set = getTombstoneIds();
+    ids.forEach((id) => set.delete(id));
+    localStorage.setItem(TOMBSTONE_STORAGE_KEY, JSON.stringify([...set]));
+  } catch (_) {}
+}
+
 function showDashboardView() {
   if (loginSection) {
     loginSection.classList.remove("active");
@@ -65,6 +97,9 @@ function showLoginView() {
     loginSection.classList.add("active");
     loginSection.style.display = "block";
   }
+  if (adminPassInput) {
+    adminPassInput.value = "";
+  }
 }
 
 function handleLoginAttempt(event) {
@@ -72,9 +107,6 @@ function handleLoginAttempt(event) {
   const entered = (adminPassInput ? adminPassInput.value : "").trim();
   if (entered === BUREAU_PASSWORD) {
     if (loginError) loginError.textContent = "";
-    try {
-      sessionStorage.setItem("ccrv41_admin_auth", "1");
-    } catch (_) {}
     openDashboard();
   } else {
     if (loginError) loginError.textContent = "Mot de passe incorrect.";
@@ -93,25 +125,14 @@ if (btnLoginSubmit) {
 const btnLogout = document.getElementById("btnLogout");
 if (btnLogout) {
   btnLogout.addEventListener("click", () => {
-    try {
-      sessionStorage.removeItem("ccrv41_admin_auth");
-    } catch (_) {}
-    window.location.reload();
+    allDossiers = [];
+    selectedDocIds.clear();
+    if (loginError) loginError.textContent = "";
+    showLoginView();
   });
 }
 
-let isAuthenticated = false;
-try {
-  isAuthenticated = sessionStorage.getItem("ccrv41_admin_auth") === "1";
-} catch (_) {
-  isAuthenticated = false;
-}
-
-if (isAuthenticated) {
-  openDashboard();
-} else {
-  showLoginView();
-}
+showLoginView();
 
 async function openDashboard() {
   showDashboardView();
@@ -124,13 +145,24 @@ async function loadDossiers() {
   tbody.innerHTML = '<tr><td colspan="9">Chargement en cours...</td></tr>';
 
   try {
+    const deletedSet = getTombstoneIds();
+    let loaded = [];
+
     if (db) {
-      const q = query(collection(db, "inscriptions_2027"), orderBy("createdAt", "desc"));
-      const snap = await getDocs(q);
-      allDossiers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      let snap;
+      try {
+        const q = query(collection(db, COLLECTION_NAME), orderBy("createdAt", "desc"));
+        snap = await getDocs(q);
+      } catch (_) {
+        snap = await getDocs(collection(db, COLLECTION_NAME));
+      }
+      loaded = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     } else {
-      allDossiers = JSON.parse(localStorage.getItem("ccrv41_adherents_demo") || "[]");
+      loaded = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
     }
+
+    allDossiers = loaded.filter((d) => !deletedSet.has(d.id));
+    allDossiers.sort((a, b) => getEntryTimestamp(b) - getEntryTimestamp(a));
 
     const validIds = new Set(allDossiers.map((d) => d.id));
     selectedDocIds = new Set([...selectedDocIds].filter((id) => validIds.has(id)));
@@ -156,18 +188,19 @@ function formatDateFr(isoDate) {
 }
 
 // ============================================================================
-// GESTION DES DOUBLONS, DATE DE SAISIE ET RÉFÉRENCE LA PLUS RÉCENTE
+// GESTION DES DOUBLONS / TRIPLONS, DATE DE SAISIE ET RÉFÉRENCE LA PLUS RÉCENTE
 // ============================================================================
 function getPersonKey(d) {
-  const nom = (d.nom || "").trim().toUpperCase();
-  const prenom = (d.prenom || "").trim().toUpperCase();
+  const nom = (d.nom || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const prenom = (d.prenom || "").trim().toUpperCase().replace(/\s+/g, " ");
   const dob = (d.dateNaissance || "").trim();
-  if (nom || prenom || dob) {
-    return `${nom}|${prenom}|${dob}`;
+  const lic = (d.numLicence || "").trim().toUpperCase().replace(/\s+/g, "");
+
+  if (nom || prenom || dob || lic) {
+    return `${nom}|${prenom}|${dob}|${lic}`;
   }
-  const lic = (d.numLicence || "").trim().toUpperCase();
   const mail = (d.email || "").trim().toLowerCase();
-  return lic || mail || d.id;
+  return mail || d.id;
 }
 
 function getEntryTimestamp(d) {
@@ -179,6 +212,10 @@ function getEntryTimestamp(d) {
       return d.createdAt.seconds * 1000;
     }
     const t = new Date(d.createdAt).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  if (d.dateSignature) {
+    const t = new Date(d.dateSignature).getTime();
     if (!Number.isNaN(t)) return t;
   }
   if (d.faitLe) {
@@ -196,7 +233,14 @@ function formatSaisieDateTime(d) {
     const timePart = dt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     return `${datePart} à ${timePart}`;
   }
-  return formatDateFr(d.faitLe) || "—";
+  return formatDateFr(d.faitLe) || "Date non horodatée";
+}
+
+function getOccurrenceLabel(count) {
+  if (count <= 1) return "";
+  if (count === 2) return "Doublon (x2)";
+  if (count === 3) return "Triplon (x3)";
+  return `Multi-saisie (x${count})`;
 }
 
 function enrichDossiersWithDuplicates(list) {
@@ -306,10 +350,11 @@ function renderTable() {
         : "—";
       const checkedAttr = selectedDocIds.has(d.id) ? "checked" : "";
 
+      const occText = getOccurrenceLabel(d._duplicateCount);
       const duplicateBadge = d._isDuplicateGroup
         ? d._isLatestReference
-          ? `<br/><span style="display:inline-block; margin-top:4px; background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">Référence récente (x${d._duplicateCount})</span>`
-          : `<br/><span style="display:inline-block; margin-top:4px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">Doublon (x${d._duplicateCount})</span>`
+          ? `<br/><span style="display:inline-block; margin-top:4px; background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">Référence récente • ${occText}</span>`
+          : `<br/><span style="display:inline-block; margin-top:4px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">${occText}</span>`
         : "";
 
       const saisieCell = d._isDuplicateGroup
@@ -385,7 +430,7 @@ function renderTable() {
         ? `${(target.nom || "").toUpperCase()} ${target.prenom || ""}`.trim()
         : docId;
 
-      if (!confirm(`Supprimer définitivement l'inscription de ${label} ?`)) return;
+      if (!confirm(`Supprimer définitivement cette ligne d'inscription (${label}) ?`)) return;
 
       btn.disabled = true;
       await deleteDossiersByIds([docId]);
@@ -414,7 +459,7 @@ if (btnDeleteSelectedEl) {
     const idsToDelete = [...selectedDocIds];
     if (idsToDelete.length === 0) return;
 
-    if (!confirm(`Supprimer définitivement ${idsToDelete.length} inscription(s) sélectionnée(s) ?`)) {
+    if (!confirm(`Supprimer définitivement ${idsToDelete.length} ligne(s) sélectionnée(s) ?`)) {
       return;
     }
 
@@ -424,29 +469,40 @@ if (btnDeleteSelectedEl) {
 }
 
 async function deleteDossiersByIds(ids) {
+  const cleanIds = ids.filter(Boolean);
+  if (cleanIds.length === 0) return;
+
   try {
+    addTombstoneIds(cleanIds);
+
     if (db) {
-      if (ids.length === 1) {
-        await deleteDoc(doc(db, "inscriptions_2027", ids[0]));
+      if (cleanIds.length === 1) {
+        await deleteDoc(doc(db, COLLECTION_NAME, cleanIds[0]));
       } else {
         const batch = writeBatch(db);
-        ids.forEach((id) => {
-          batch.delete(doc(db, "inscriptions_2027", id));
+        cleanIds.forEach((id) => {
+          batch.delete(doc(db, COLLECTION_NAME, id));
         });
         await batch.commit();
       }
-    } else {
-      const idSet = new Set(ids);
-      const remaining = allDossiers.filter((d) => !idSet.has(d.id));
-      localStorage.setItem("ccrv41_adherents_demo", JSON.stringify(remaining));
     }
 
-    ids.forEach((id) => selectedDocIds.delete(id));
-    allDossiers = allDossiers.filter((d) => !ids.includes(d.id));
+    try {
+      const idSet = new Set(cleanIds);
+      const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+      if (Array.isArray(localList)) {
+        const remainingLocal = localList.filter((d) => !idSet.has(d.id));
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(remainingLocal));
+      }
+    } catch (_) {}
+
+    cleanIds.forEach((id) => selectedDocIds.delete(id));
+    allDossiers = allDossiers.filter((d) => !cleanIds.includes(d.id));
     renderTable();
   } catch (err) {
-    console.error("Erreur suppression Firestore :", err);
-    alert("Erreur lors de la suppression : " + err.message);
+    console.error("Erreur suppression définitive :", err);
+    removeTombstoneIds(cleanIds);
+    alert("Erreur lors de la suppression définitive : " + err.message);
     await loadDossiers();
   }
 }
@@ -650,65 +706,3 @@ async function generateInsurancePdf(d) {
 ["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
   const el = document.getElementById(id);
   if (el) {
-    el.addEventListener("input", renderTable);
-    el.addEventListener("change", renderTable);
-  }
-});
-
-const btnExportCsvEl = document.getElementById("btnExportCsv");
-if (btnExportCsvEl) {
-  btnExportCsvEl.addEventListener("click", () => {
-    const list = getFilteredDossiers();
-    if (list.length === 0) {
-      alert("Aucune donnée à exporter.");
-      return;
-    }
-
-    const headers = [
-      "Type", "Nom", "Prenom", "Date de naissance", "N Licence", "E-mail", "Telephone",
-      "Adresse", "Code postal", "Ville", "Activites", "Formule cotisation", "Revue",
-      "Montant total", "Mode paiement", "Braquet", "Honorabilite", "Droit image",
-      "Code/Statuts", "Reglement interieur", "Comm. coordonnees", "Fait a", "Le"
-    ];
-
-    const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-
-    const rows = list.map((d) => [
-      d.typeInscription,
-      d.nom,
-      d.prenom,
-      d.dateNaissance,
-      d.numLicence,
-      d.email,
-      d.telephone,
-      d.adresse,
-      d.codePostal,
-      d.ville,
-      Array.isArray(d.activites) ? d.activites.join(" / ") : "",
-      d.formuleCotisation,
-      d.abonnementRevue ? "Oui" : "Non",
-      d.montantTotal,
-      d.modePaiement,
-      d.formuleBraquet,
-      d.honorabilite,
-      d.droitImage,
-      d.respectCodeStatuts,
-      d.respectReglement,
-      d.commCoordonnees,
-      d.faitA,
-      d.faitLe
-    ]);
-
-    const csvContent =
-      "\uFEFF" +
-      [headers.map(escapeCsv).join(";"), ...rows.map((r) => r.map(escapeCsv).join(";"))].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CCRV41_inscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  });
-}
