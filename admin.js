@@ -338,12 +338,12 @@ async function generateInsurancePdf(d) {
 
     // 1. Je soussigné(e) : _______________________
     if (fullName) {
-      page.drawText(fullName, { x: 118, y: 492, size: 10, font: fontBold, color: textColor });
+      page.drawText(fullName, { x: 115, y: 506, size: 9.5, font: fontBold, color: textColor });
     }
 
     // 2. né(e) le : ____ / ____ / ____
     if (dobFr) {
-      page.drawText(dobFr, { x: 85, y: 472, size: 9.5, font: fontBold, color: textColor });
+      page.drawText(dobFr, { x: 76, y: 486, size: 9, font: fontBold, color: textColor });
     }
 
     // 3. Pour le mineur représentant légal de _______________________
@@ -352,28 +352,28 @@ async function generateInsurancePdf(d) {
     const repDobFr = hasRep && d.rep1DateNaissance ? formatDateFr(d.rep1DateNaissance) : "";
 
     if (repFullName) {
-      page.drawText(repFullName, { x: 215, y: 444, size: 9.5, font: fontBold, color: textColor });
+      page.drawText(repFullName, { x: 210, y: 458, size: 9.5, font: fontBold, color: textColor });
     }
 
     // 4. Né(e) le : ____ / ____ / ____
     if (repDobFr) {
-      page.drawText(repDobFr, { x: 85, y: 424, size: 9.5, font: fontBold, color: textColor });
+      page.drawText(repDobFr, { x: 76, y: 438, size: 9, font: fontBold, color: textColor });
     }
 
     // 5. Licencié de la Fédération à (nom du Club) : _______________________
     const clubText = `CCRV41${d.numLicence ? ` — Licence n° ${d.numLicence}` : ""}`;
-    page.drawText(clubText, { x: 235, y: 400, size: 9.5, font: fontBold, color: textColor });
+    page.drawText(clubText, { x: 235, y: 414, size: 9.5, font: fontBold, color: textColor });
 
     // 6. Cases à cocher principales de déclaration (2 premières cases)
-    drawPdfMark(page, 36, 368, true);
-    drawPdfMark(page, 36, 342, true);
+    drawPdfMark(page, 35, 381, true);
+    drawPdfMark(page, 35, 355, true);
 
     // 7. Formule : MB [ ]   PB [ ]   GB [ ]
     const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 36, 306, Boolean(braquet));
-    drawPdfMark(page, 162, 306, braquet === "MB");
-    drawPdfMark(page, 219, 306, braquet === "PB");
-    drawPdfMark(page, 276, 306, braquet === "GB");
+    drawPdfMark(page, 35, 319, Boolean(braquet));
+    drawPdfMark(page, 161, 319, braquet === "MB");
+    drawPdfMark(page, 218, 319, braquet === "PB");
+    drawPdfMark(page, 275, 319, braquet === "GB");
 
     // 8. Options : Indemnité Journalière forfaitaire | Complément Décès/Invalidité | Ne retenir aucune option...
     const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
@@ -381,22 +381,22 @@ async function generateInsurancePdf(d) {
     const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
     const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
 
-    drawPdfMark(page, 36, 276, hasIJ);
-    drawPdfMark(page, 174, 276, hasDeces);
-    drawPdfMark(page, 303, 276, hasAucune);
+    drawPdfMark(page, 35, 290, hasIJ);
+    drawPdfMark(page, 173, 290, hasDeces);
+    drawPdfMark(page, 302, 290, hasAucune);
 
     // 9. Fait à ___________________ le ___________________
     page.drawText(d.faitA || "Saint-Laurent-Nouan", {
-      x: 68,
-      y: 247,
-      size: 9.5,
+      x: 66,
+      y: 261,
+      size: 9,
       font: fontBold,
       color: textColor
     });
     page.drawText(formatDateFr(d.faitLe) || formatDateFr(new Date().toISOString().slice(0, 10)), {
-      x: 245,
-      y: 247,
-      size: 9.5,
+      x: 244,
+      y: 261,
+      size: 9,
       font: fontBold,
       color: textColor
     });
@@ -412,10 +412,10 @@ async function generateInsurancePdf(d) {
           : await pdfDoc.embedPng(d.signatureDataUrl);
 
         page.drawImage(sigImage, {
-          x: 65,
-          y: 182,
-          width: 155,
-          height: 38
+          x: 60,
+          y: 205,
+          width: 145,
+          height: 32
         });
       } catch (sigErr) {
         console.warn("Impossible d'insérer la signature dans le PDF :", sigErr);
