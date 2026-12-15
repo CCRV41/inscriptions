@@ -22,7 +22,7 @@
 
   <main class="container">
     <form id="inscriptionForm" class="form-page active" style="display:block;">
-      <!-- 1. Type d'inscription -->
+      <!-- 1. Type d'inscription & Recherche dossier pour renouvellement -->
       <section class="form-section">
         <h2>1. Type d'inscription (Saison 2027)</h2>
         <div class="grid-2">
@@ -38,8 +38,38 @@
             <input type="text" id="numLicence" name="numLicence" placeholder="Ex : 4100123" />
           </div>
         </div>
-        <div style="margin-top:0.75rem;">
-          <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+
+        <!-- Bloc de recherche rapide pour renouvellement (par licence OU par nom et prénom) -->
+        <div id="renewalLookupBox" class="info-box" style="margin-top:1rem; display:none;">
+          <strong>Retrouver un dossier existant pour un renouvellement</strong>
+          <p class="hint" style="margin:0.25rem 0 0.75rem;">
+            Recherchez soit par <strong>numéro de licence</strong>, soit par <strong>nom et prénom</strong> (la version la plus récente est retenue en cas de saisies multiples).
+          </p>
+          <div class="grid-3">
+            <div>
+              <label for="lookupLicence">Recherche par N° de licence</label>
+              <input type="text" id="lookupLicence" placeholder="Ex : 4100123" />
+            </div>
+            <div>
+              <label for="lookupNom">Recherche par Nom</label>
+              <input type="text" id="lookupNom" placeholder="Ex : DUPONT" />
+            </div>
+            <div>
+              <label for="lookupPrenom">Recherche par Prénom</label>
+              <input type="text" id="lookupPrenom" placeholder="Ex : Lucas" />
+            </div>
+          </div>
+          <div style="margin-top:0.75rem; display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
+            <button type="button" id="btnSearchDossier" class="btn btn-primary">Rechercher le dossier</button>
+            <button type="button" id="btnClearLookup" class="btn btn-outline">Effacer la recherche</button>
+            <span id="lookupStatus" class="status-msg"></span>
+          </div>
+          <div id="lookupResultsList" style="margin-top:0.65rem; display:none;"></div>
+        </div>
+
+        <!-- Visible uniquement après qu'un dossier de renouvellement a été retrouvé -->
+        <div id="validationSansModificationBox" class="checkbox-group" style="margin-top:0.9rem; display:none;">
+          <label>
             <input type="checkbox" id="validationSansModification" name="validationSansModification" />
             <span>Je certifie que mes informations par rapport à la saison précédente sont inchangées (validation sans modification)</span>
           </label>
@@ -64,7 +94,7 @@
           </div>
         </div>
 
-        <div class="grid-2" style="margin-top:0.75rem;">
+        <div class="grid-2" style="margin-top:0.85rem;">
           <div>
             <label for="email">Adresse e-mail *</label>
             <input type="email" id="email" name="email" required placeholder="contact@exemple.fr" />
@@ -75,12 +105,12 @@
           </div>
         </div>
 
-        <div style="margin-top:0.75rem;">
+        <div style="margin-top:0.85rem;">
           <label for="adresse">Adresse postale *</label>
           <input type="text" id="adresse" name="adresse" required placeholder="Rue / Lieu-dit" />
         </div>
 
-        <div class="grid-2" style="margin-top:0.75rem;">
+        <div class="grid-2" style="margin-top:0.85rem;">
           <div>
             <label for="codePostal">Code postal *</label>
             <input type="text" id="codePostal" name="codePostal" required placeholder="41220" />
@@ -96,9 +126,9 @@
       <section class="form-section">
         <h2>3. Activités, Formule & Cotisation</h2>
 
-        <div style="margin-bottom:0.85rem;">
+        <div style="margin-bottom:0.95rem;">
           <label>Activités pratiquées</label>
-          <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:1rem; margin-top:0.35rem;">
+          <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:0.65rem; margin-top:0.35rem;">
             <label><input type="checkbox" name="activites" value="Cyclotourisme / Route" /> Cyclotourisme / Route</label>
             <label><input type="checkbox" name="activites" value="VTT / Gravel" /> VTT / Gravel</label>
             <label><input type="checkbox" name="activites" value="EFV (École Française de Vélo)" id="chkActiviteEfv" /> EFV (École Française de Vélo)</label>
@@ -139,9 +169,9 @@
           </div>
         </div>
 
-        <div class="grid-2" style="margin-top:0.75rem; align-items:center;">
-          <div>
-            <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
+        <div class="grid-2" style="margin-top:0.85rem; align-items:end;">
+          <div class="checkbox-group">
+            <label>
               <input type="checkbox" id="abonnementRevue" name="abonnementRevue" />
               <span>Abonnement revue fédérale</span>
             </label>
@@ -152,17 +182,17 @@
           </div>
         </div>
 
-        <div class="info-box" style="margin-top:0.85rem; padding:0.75rem; border:1px solid #cbd5e1; border-radius:8px; background:#f8fafc;">
+        <div class="info-box" style="margin-top:0.95rem;">
           <strong>Paiement de cotisation (par chèque, espèce ou virement à l'ordre du CCRV41) :</strong><br/>
-          <small>
+          <small class="hint">
             RIB — Titulaire : <strong>C.C.R.V 41 ST LAURENT NOUAN</strong> • IBAN : <strong>FR76 1440 6011 2002 8003 1018 445</strong> • BIC : <strong>AGRIFRPP844</strong><br/>
             Tarifs EFV Mineurs (- de 18 ans) : <strong>Petit braquet = 27,50 €</strong> • <strong>Grand braquet = 77,50 €</strong> • Adhésion simple licencié FFCT autre club : <strong>12,00 €</strong>.
           </small>
         </div>
 
-        <div style="margin-top:0.75rem;">
+        <div style="margin-top:0.85rem;">
           <label>Options d'assurance complémentaires (déclaration)</label>
-          <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:1rem; margin-top:0.35rem;">
+          <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:0.65rem; margin-top:0.35rem;">
             <label><input type="checkbox" name="optionsAssurance" value="Indemnite Journaliere" /> Indemnité Journalière forfaitaire</label>
             <label><input type="checkbox" name="optionsAssurance" value="Complement Deces" /> Complément Décès / Invalidité</label>
             <label><input type="checkbox" name="optionsAssurance" value="Aucune option" checked /> Ne retenir aucune option</label>
@@ -170,7 +200,7 @@
         </div>
       </section>
 
-      <!-- 4. Représentant légal (obligatoire si mineur / EFV) -->
+      <!-- 4. Représentant légal -->
       <section class="form-section" id="sectionRepresentantLegal">
         <h2>4. Représentant légal / Autorité parentale (Mineurs / EFV)</h2>
         <div class="grid-3">
@@ -190,13 +220,12 @@
       </section>
 
       <!-- 5. DOSSIER SPÉCIFIQUE JEUNES / ÉCOLE FRANÇAISE DE VÉLO (EFV) -->
-      <section class="form-section" id="sectionEfvJeune" style="border:2px solid #0284c7; border-radius:10px; padding:1rem; background:#f0f9ff;">
-        <h2 style="margin-top:0; color:#0369a1;">5. Dossier École Française de Vélo (EFV) — Jeunes Mineurs</h2>
+      <section class="form-section" id="sectionEfvJeune">
+        <h2>5. Dossier École Française de Vélo (EFV) — Jeunes Mineurs</h2>
         <p class="hint">
           Ce volet s'applique aux jeunes inscrits ou ré-inscrits à l'EFV / mineurs : autorisation parentale, questionnaire santé jeune, fiche sanitaire de liaison et Article 22.
         </p>
 
-        <!-- 5A. Autorisation parentale & engagements EFV -->
         <h3>5A. Autorisation parentale pour les mineurs & engagements au club</h3>
         <div class="grid-2">
           <div>
@@ -257,8 +286,7 @@
           </div>
         </div>
 
-        <!-- 5B. Questionnaire santé jeune -->
-        <h3 style="margin-top:1.1rem;">5B. Questionnaire santé jeune</h3>
+        <h3>5B. Questionnaire santé jeune</h3>
         <p class="hint">
           Le questionnaire de santé reste strictement personnel et ne doit pas être remis. Si toutes les rubriques sont à « NON », l'attestation sur l'honneur ci-dessous vaut justification ; si au moins une rubrique est à « OUI », un certificat médical de moins de 6 mois est requis.
         </p>
@@ -279,8 +307,7 @@
           </div>
         </div>
 
-        <!-- 5C. Fiche sanitaire de liaison (FFVélo) -->
-        <h3 style="margin-top:1.1rem;">5C. Fiche sanitaire de liaison (FFVélo — usage encadrement / séjour)</h3>
+        <h3>5C. Fiche sanitaire de liaison (FFVélo — usage encadrement / séjour)</h3>
         <p class="hint">
           Renseignements médicaux utiles pendant l'activité ou le séjour. À remplir à partir du carnet de santé / certificats (sans photocopie du carnet).
         </p>
@@ -304,7 +331,7 @@
           </div>
         </div>
 
-        <div class="grid-2" style="margin-top:0.75rem;">
+        <div class="grid-2" style="margin-top:0.85rem;">
           <div>
             <label for="fsMaladiesEues">Maladies déjà eues (Rubéole, Varicelle, Rougeole, Oreillons)</label>
             <input type="text" id="fsMaladiesEues" name="fsMaladiesEues" placeholder="Ex : Varicelle" />
@@ -331,7 +358,7 @@
           </div>
         </div>
 
-        <div class="grid-3" style="margin-top:0.75rem;">
+        <div class="grid-3" style="margin-top:0.85rem;">
           <div>
             <label for="fsContactNomPrenom">Représentant légal à contacter (Nom et Prénom)</label>
             <input type="text" id="fsContactNomPrenom" name="fsContactNomPrenom" placeholder="Nom Prénom" />
@@ -346,15 +373,102 @@
           </div>
         </div>
 
-        <div style="margin-top:0.75rem;">
+        <div style="margin-top:0.85rem;">
           <label for="fsAdresseSejour">Adresse pendant la période du séjour / activité (si différente)</label>
           <input type="text" id="fsAdresseSejour" name="fsAdresseSejour" placeholder="Adresse complète" />
         </div>
 
-        <!-- 5D. Article 22 : Règlement intérieur EFV -->
-        <h3 style="margin-top:1.1rem;">5D. Article 22 — Acceptation du règlement intérieur de l'École Française de Vélo</h3>
+        <h3>5D. Article 22 — Acceptation du règlement intérieur de l'École Française de Vélo</h3>
         <div class="grid-3">
           <div>
             <label for="art22Accepte">Lu et approuvé (Parent & Adhérent)</label>
             <select id="art22Accepte" name="art22Accepte">
               <option value="OUI">OUI — Lu et approuvé</option>
+              <option value="NON">NON</option>
+            </select>
+          </div>
+          <div>
+            <label for="art22ParentMention">Parent (Nom, prénom, mention lu et approuvé)</label>
+            <input type="text" id="art22ParentMention" name="art22ParentMention" placeholder="Lu et approuvé — Nom Prénom" />
+          </div>
+          <div>
+            <label for="art22AdherentMention">Adhérent jeune (Nom, prénom, mention lu et approuvé)</label>
+            <input type="text" id="art22AdherentMention" name="art22AdherentMention" placeholder="Lu et approuvé — Nom Prénom" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Déclarations générales, Signature & Validation -->
+      <section class="form-section">
+        <h2>6. Déclarations générales & Signature</h2>
+        <div class="grid-2">
+          <div>
+            <label for="honorabilite">Honorabilité</label>
+            <select id="honorabilite" name="honorabilite">
+              <option value="Conforme">Conforme</option>
+              <option value="Non concerné">Non concerné</option>
+            </select>
+          </div>
+          <div>
+            <label for="droitImage">Droit à l'image</label>
+            <select id="droitImage" name="droitImage">
+              <option value="Accepté">Accepté</option>
+              <option value="Refusé">Refusé</option>
+            </select>
+          </div>
+          <div>
+            <label for="respectCodeStatuts">Respect Code / Statuts / Règlements</label>
+            <select id="respectCodeStatuts" name="respectCodeStatuts">
+              <option value="OUI">OUI</option>
+              <option value="NON">NON</option>
+            </select>
+          </div>
+          <div>
+            <label for="respectReglement">Respect règlement intérieur</label>
+            <select id="respectReglement" name="respectReglement">
+              <option value="OUI">OUI</option>
+              <option value="NON">NON</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="margin-top:0.85rem;">
+          <label for="commCoordonnees">Communication des coordonnées</label>
+          <select id="commCoordonnees" name="commCoordonnees">
+            <option value="Autorisée">Autorisée</option>
+            <option value="Non autorisée">Non autorisée</option>
+          </select>
+        </div>
+
+        <div class="grid-2" style="margin-top:0.85rem;">
+          <div>
+            <label for="faitA">Fait à *</label>
+            <input type="text" id="faitA" name="faitA" value="Saint-Laurent-Nouan" required />
+          </div>
+          <div>
+            <label for="faitLe">Le *</label>
+            <input type="date" id="faitLe" name="faitLe" required />
+          </div>
+        </div>
+
+        <div style="margin-top:0.95rem;">
+          <label for="signaturePad">Signature (adhérent ou représentant légal) *</label>
+          <div class="info-box">
+            <canvas id="signaturePad" width="520" height="140" style="width:100%; max-width:520px; height:140px; touch-action:none; display:block; background:#fff; border:1px solid var(--border-strong); border-radius:8px;"></canvas>
+            <div style="margin-top:0.55rem;">
+              <button type="button" id="btnClearSignature" class="btn btn-outline">Effacer la signature</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:1.35rem; display:flex; gap:0.85rem; align-items:center; flex-wrap:wrap;">
+          <button type="submit" id="btnSubmitInscription" class="btn btn-primary">Valider l'inscription 2027</button>
+          <span id="formStatus" class="status-msg"></span>
+        </div>
+      </section>
+    </form>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
