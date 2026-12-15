@@ -25,13 +25,13 @@
     <section id="loginSection" class="form-page active" style="display:block;">
       <h2>Accès réservé au Bureau</h2>
       <p class="hint">Saisissez le mot de passe du bureau pour accéder aux inscriptions enregistrées.</p>
-      <form id="loginForm" style="max-width:420px;">
+      <form id="loginForm" action="#" method="post" style="max-width:420px;">
         <label for="adminPass">Mot de passe bureau *</label>
-        <input type="password" id="adminPass" required placeholder="••••••••" autocomplete="off" />
+        <input type="password" id="adminPass" name="adminPass" required placeholder="••••••••" autocomplete="off" />
         <div style="margin-top:1rem;">
           <button type="submit" id="btnLoginSubmit" class="btn btn-primary">Se connecter</button>
         </div>
-        <p id="loginError" class="status-msg err"></p>
+        <p id="loginError" class="status-msg err" style="margin-top:0.6rem;"></p>
       </form>
     </section>
 
@@ -112,6 +112,60 @@
     </section>
   </main>
 
+  <script>
+    (function () {
+      const EXPECTED_PASS = "CCRV41-admin";
+      const form = document.getElementById("loginForm");
+      const input = document.getElementById("adminPass");
+      const btn = document.getElementById("btnLoginSubmit");
+      const errEl = document.getElementById("loginError");
+      const loginSec = document.getElementById("loginSection");
+      const dashSec = document.getElementById("dashboardSection");
+
+      function openAdminPanel() {
+        if (loginSec) {
+          loginSec.classList.remove("active");
+          loginSec.style.display = "none";
+        }
+        if (dashSec) {
+          dashSec.classList.add("active");
+          dashSec.style.display = "block";
+        }
+        window.dispatchEvent(new Event("ccrv41:admin-unlocked"));
+      }
+
+      function verifyPassword(ev) {
+        if (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+        }
+        const val = input ? input.value.trim() : "";
+        if (val === EXPECTED_PASS) {
+          if (errEl) errEl.textContent = "";
+          openAdminPanel();
+        } else {
+          if (errEl) errEl.textContent = "Mot de passe incorrect.";
+          if (input) {
+            input.value = "";
+            input.focus();
+          }
+        }
+        return false;
+      }
+
+      if (form) {
+        form.addEventListener("submit", verifyPassword);
+        form.onsubmit = verifyPassword;
+      }
+      if (btn) {
+        btn.addEventListener("click", function (ev) {
+          if (input && input.value.trim() === EXPECTED_PASS) {
+            verifyPassword(ev);
+          }
+        });
+      }
+    })();
+  </script>
   <script type="module" src="admin.js"></script>
 </body>
 </html>
