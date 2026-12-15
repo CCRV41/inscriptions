@@ -71,7 +71,7 @@ async function openDashboard() {
 
 async function loadDossiers() {
   const tbody = document.getElementById("dossiersBody");
-  tbody.innerHTML = '<tr><td colspan="8">Chargement en cours...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="9">Chargement en cours...</td></tr>';
 
   try {
     if (isFirebaseConfigured && db) {
@@ -88,7 +88,7 @@ async function loadDossiers() {
     renderTable();
   } catch (err) {
     console.error(err);
-    tbody.innerHTML = `<tr><td colspan="8">Erreur de chargement : ${err.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9">Erreur de chargement : ${err.message}</td></tr>`;
   }
 }
 
@@ -103,6 +103,85 @@ function formatDateFr(isoDate) {
   const parts = String(isoDate).split("-");
   if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
   return isoDate;
+}
+
+// ============================================================================
+// GESTION DES DOUBLONS, DATE DE SAISIE ET RÉFÉRENCE LA PLUS RÉCENTE
+// ============================================================================
+function getPersonKey(d) {
+  const nom = (d.nom || "").trim().toUpperCase();
+  const prenom = (d.prenom || "").trim().toUpperCase();
+  const dob = (d.dateNaissance || "").trim();
+  if (nom || prenom || dob) {
+    return `${nom}|${prenom}|${dob}`;
+  }
+  const lic = (d.numLicence || "").trim().toUpperCase();
+  const mail = (d.email || "").trim().toLowerCase();
+  return lic || mail || d.id;
+}
+
+function getEntryTimestamp(d) {
+  if (d.createdAt) {
+    if (typeof d.createdAt.toDate === "function") {
+      return d.createdAt.toDate().getTime();
+    }
+    if (typeof d.createdAt.seconds === "number") {
+      return d.createdAt.seconds * 1000;
+    }
+    const t = new Date(d.createdAt).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  if (d.faitLe) {
+    const t = new Date(d.faitLe).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  return 0;
+}
+
+function formatSaisieDateTime(d) {
+  const ts = getEntryTimestamp(d);
+  if (ts > 0) {
+    const dt = new Date(ts);
+    const datePart = dt.toLocaleDateString("fr-FR");
+    const timePart = dt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    return `${datePart} à ${timePart}`;
+  }
+  return formatDateFr(d.faitLe) || "—";
+}
+
+function enrichDossiersWithDuplicates(list) {
+  const groups = new Map();
+
+  list.forEach((d) => {
+    const key = getPersonKey(d);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(d);
+  });
+
+  const latestByKey = new Map();
+  const countByKey = new Map();
+
+  groups.forEach((items, key) => {
+    countByKey.set(key, items.length);
+    const sorted = [...items].sort((a, b) => getEntryTimestamp(b) - getEntryTimestamp(a));
+    latestByKey.set(key, sorted[0]?.id);
+  });
+
+  return list.map((d) => {
+    const key = getPersonKey(d);
+    const totalSamePerson = countByKey.get(key) || 1;
+    const isDuplicateGroup = totalSamePerson > 1;
+    const isLatestReference = latestByKey.get(key) === d.id;
+
+    return {
+      ...d,
+      _personKey: key,
+      _duplicateCount: totalSamePerson,
+      _isDuplicateGroup: isDuplicateGroup,
+      _isLatestReference: isLatestReference,
+      _saisieLabel: formatSaisieDateTime(d)
+    };
+  });
 }
 
 function getFilteredDossiers() {
@@ -139,7 +218,10 @@ function updateBulkControls(visibleList) {
 }
 
 function renderTable() {
-  const list = getFilteredDossiers();
+  const enrichedAll = enrichDossiersWithDuplicates(allDossiers);
+  const enrichedMap = new Map(enrichedAll.map((item) => [item.id, item]));
+
+  const list = getFilteredDossiers().map((d) => enrichedMap.get(d.id) || d);
   const tbody = document.getElementById("dossiersBody");
 
   document.getElementById("statCount").textContent = list.length;
@@ -151,7 +233,7 @@ function renderTable() {
   document.getElementById("statTotal").textContent = sum.toFixed(2).replace(".", ",") + " €";
 
   if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8">Aucune inscription trouvée.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9">Aucune inscription trouvée.</td></tr>';
     updateBulkControls([]);
     return;
   }
@@ -164,8 +246,21 @@ function renderTable() {
         : "—";
       const checkedAttr = selectedDocIds.has(d.id) ? "checked" : "";
 
+      const duplicateBadge = d._isDuplicateGroup
+        ? d._isLatestReference
+          ? `<br/><span style="display:inline-block; margin-top:4px; background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">Référence récente (x${d._duplicateCount})</span>`
+          : `<br/><span style="display:inline-block; margin-top:4px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">Doublon (x${d._duplicateCount})</span>`
+        : "";
+
+      const saisieCell = d._isDuplicateGroup
+        ? `<strong>${d._saisieLabel}</strong>${duplicateBadge}`
+        : `<small>${d._saisieLabel}</small>`;
+
+      const rowStyle =
+        d._isDuplicateGroup && d._isLatestReference ? 'style="background:#f0fdf4;"' : "";
+
       return `
-        <tr>
+        <tr ${rowStyle}>
           <td style="text-align:center;">
             <input type="checkbox" class="row-select" data-doc-id="${d.id}" ${checkedAttr} />
           </td>
@@ -189,6 +284,7 @@ function renderTable() {
             <strong>${d.montantTotal || "0,00 €"}</strong><br/>
             <small>${d.modePaiement || "—"}</small>
           </td>
+          <td>${saisieCell}</td>
           <td>${sigImg}</td>
           <td>
             <div class="action-group">
@@ -293,247 +389,10 @@ async function deleteDossiersByIds(ids) {
 // ============================================================================
 // GÉNÉRATION DU PDF SUR LE MODÈLE OFFICIEL VIA PDF-LIB
 // ============================================================================
-// Note : dans pdf-lib, l'origine (0, 0) est en BAS à GAUCHE de la page A4
-// (largeur ~ 595.28 pt, hauteur ~ 841.89 pt). Ajustez les coordonnées x / y
-// si votre PDF vierge a des marges légèrement différentes.
 function splitDateParts(isoOrFrDate) {
   if (!isoOrFrDate) return { day: "", month: "", year: "" };
   const raw = String(isoOrFrDate).trim();
 
   const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (isoMatch) {
-    return { year: isoMatch[1], month: isoMatch[2], day: isoMatch[3] };
-  }
-
-  const frMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if (frMatch) {
-    return { day: frMatch[1], month: frMatch[2], year: frMatch[3] };
-  }
-
-  const dateObj =
-    typeof raw === "object" && typeof isoOrFrDate?.toDate === "function"
-      ? isoOrFrDate.toDate()
-      : new Date(raw);
-
-  if (!Number.isNaN(dateObj.getTime())) {
-    return {
-      day: String(dateObj.getDate()).padStart(2, "0"),
-      month: String(dateObj.getMonth() + 1).padStart(2, "0"),
-      year: String(dateObj.getFullYear())
-    };
-  }
-
-  return { day: "", month: "", year: "" };
-}
-
-function drawDateInSlashes(page, dateValue, xDay, xMonth, xYear, y, font, color) {
-  const { day, month, year } = splitDateParts(dateValue);
-  const opts = { size: 9, font, color };
-  if (day) page.drawText(day, { x: xDay, y, ...opts });
-  if (month) page.drawText(month, { x: xMonth, y, ...opts });
-  if (year) page.drawText(year, { x: xYear, y, ...opts });
-}
-
-function drawPdfMark(page, x, y, checked) {
-  if (!checked) return;
-  page.drawLine({
-    start: { x: x + 1, y: y + 1 },
-    end: { x: x + 6.5, y: y + 6.5 },
-    thickness: 1.35
-  });
-  page.drawLine({
-    start: { x: x + 6.5, y: y + 1 },
-    end: { x: x + 1, y: y + 6.5 },
-    thickness: 1.35
-  });
-}
-
-async function generateInsurancePdf(d) {
-  try {
-    if (!window.PDFLib) {
-      alert("La bibliothèque pdf-lib n'est pas chargée. Vérifiez la balise script dans admin.html.");
-      return;
-    }
-
-    const response = await fetch(TEMPLATE_PDF_URL, { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(
-        `Impossible de charger le modèle PDF (${TEMPLATE_PDF_URL}, statut ${response.status}). Vérifiez qu'il est bien déposé à la racine du site.`
-      );
-    }
-
-    const existingPdfBytes = await response.arrayBuffer();
-    const { PDFDocument, StandardFonts, rgb } = window.PDFLib;
-    const pdfDoc = await PDFDocument.load(existingPdfBytes);
-    const pages = pdfDoc.getPages();
-    const page = pages[pages.length - 1];
-
-    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const textColor = rgb(0.08, 0.12, 0.22);
-
-    const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
-
-    // 1. Je soussigné(e) : _______________________
-    if (fullName) {
-      page.drawText(fullName, { x: 118, y: 506, size: 9.5, font: fontBold, color: textColor });
-    }
-
-    // 2. né(e) le : [JJ] / [MM] / [AAAA] bien calés entre les slashs
-    drawDateInSlashes(page, d.dateNaissance, 78, 102, 126, 487.5, fontBold, textColor);
-
-    // 3. Pour le mineur représentant légal de _______________________
-    const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
-    const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
-
-    if (repFullName) {
-      page.drawText(repFullName, { x: 210, y: 458, size: 9.5, font: fontBold, color: textColor });
-    }
-
-    // 4. Né(e) le : [JJ] / [MM] / [AAAA]
-    if (hasRep && d.rep1DateNaissance) {
-      drawDateInSlashes(page, d.rep1DateNaissance, 78, 102, 126, 439.5, fontBold, textColor);
-    }
-
-    // 5. Licencié de la Fédération à (nom du Club) : CCRV41 sur la ligne
-    page.drawText("CCRV41", { x: 242, y: 416.5, size: 9.5, font: fontBold, color: textColor });
-
-    // 6. Cases à cocher principales de déclaration
-    drawPdfMark(page, 35.5, 382.5, true);
-    drawPdfMark(page, 35.5, 356.5, true);
-
-    // 7. Formule : MB [ ]   PB [ ]   GB [ ]
-    const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 36.5, 319.5, Boolean(braquet));
-    drawPdfMark(page, 162, 319.5, braquet === "MB");
-    drawPdfMark(page, 219, 319.5, braquet === "PB");
-    drawPdfMark(page, 276, 319.5, braquet === "GB");
-
-    // 8. Options : Indemnité Journalière forfaitaire | Complément Décès/Invalidité | Ne retenir aucune option...
-    const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
-    const hasIJ = opts.some((o) => o.includes("Indemnite Journaliere") || o.includes("Indemnité Journalière"));
-    const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
-    const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
-
-    drawPdfMark(page, 36.5, 290.5, hasIJ);
-    drawPdfMark(page, 174, 290.5, hasDeces);
-    drawPdfMark(page, 303.5, 290.5, hasAucune);
-
-    // 9. Fait à ___________________ le [date de saisie / signature du licencié]
-    page.drawText(d.faitA || "Saint-Laurent-Nouan", {
-      x: 66,
-      y: 261,
-      size: 9,
-      font: fontBold,
-      color: textColor
-    });
-
-    const dateSignatureSource =
-      d.faitLe || d.dateSignature || d.createdAt || new Date().toISOString().slice(0, 10);
-    const { day: sDay, month: sMonth, year: sYear } = splitDateParts(dateSignatureSource);
-    const dateSignatureText =
-      sDay && sMonth && sYear ? `${sDay}/${sMonth}/${sYear}` : formatDateFr(dateSignatureSource);
-
-    page.drawText(dateSignatureText, {
-      x: 248,
-      y: 261,
-      size: 9,
-      font: fontBold,
-      color: textColor
-    });
-
-    // 10. Signature du licencié souscripteur
-    if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
-      try {
-        const isJpeg =
-          d.signatureDataUrl.startsWith("data:image/jpeg") ||
-          d.signatureDataUrl.startsWith("data:image/jpg");
-        const sigImage = isJpeg
-          ? await pdfDoc.embedJpg(d.signatureDataUrl)
-          : await pdfDoc.embedPng(d.signatureDataUrl);
-
-        page.drawImage(sigImage, {
-          x: 60,
-          y: 205,
-          width: 145,
-          height: 32
-        });
-      } catch (sigErr) {
-        console.warn("Impossible d'insérer la signature dans le PDF :", sigErr);
-      }
-    }
-
-    const pdfBytes = await pdfDoc.save();
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const safeNom = (d.nom || "ADHERENT").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    const safePrenom = (d.prenom || "").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    a.href = url;
-    a.download = `Declaration_Assurance_2027_${safeNom}_${safePrenom}.pdf`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  } catch (err) {
-    console.error("Erreur génération PDF :", err);
-    alert("Erreur lors de la génération du PDF : " + err.message);
-  }
-}
-
-["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
-  document.getElementById(id).addEventListener("input", renderTable);
-  document.getElementById(id).addEventListener("change", renderTable);
-});
-
-document.getElementById("btnExportCsv").addEventListener("click", () => {
-  const list = getFilteredDossiers();
-  if (list.length === 0) {
-    alert("Aucune donnée à exporter.");
-    return;
-  }
-
-  const headers = [
-    "Type", "Nom", "Prenom", "Date de naissance", "N Licence", "E-mail", "Telephone",
-    "Adresse", "Code postal", "Ville", "Activites", "Formule cotisation", "Revue",
-    "Montant total", "Mode paiement", "Braquet", "Honorabilite", "Droit image",
-    "Code/Statuts", "Reglement interieur", "Comm. coordonnees", "Fait a", "Le"
-  ];
-
-  const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-
-  const rows = list.map((d) => [
-    d.typeInscription,
-    d.nom,
-    d.prenom,
-    d.dateNaissance,
-    d.numLicence,
-    d.email,
-    d.telephone,
-    d.adresse,
-    d.codePostal,
-    d.ville,
-    Array.isArray(d.activites) ? d.activites.join(" / ") : "",
-    d.formuleCotisation,
-    d.abonnementRevue ? "Oui" : "Non",
-    d.montantTotal,
-    d.modePaiement,
-    d.formuleBraquet,
-    d.honorabilite,
-    d.droitImage,
-    d.respectCodeStatuts,
-    d.respectReglement,
-    d.commCoordonnees,
-    d.faitA,
-    d.faitLe
-  ]);
-
-  const csvContent =
-    "\uFEFF" +
-    [headers.map(escapeCsv).join(";"), ...rows.map((r) => r.map(escapeCsv).join(";"))].join("\n");
-
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `CCRV41_inscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
-});
+    return { year: isoMatch[1], month: isoMatch
