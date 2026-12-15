@@ -283,9 +283,9 @@ async function deleteDossiersByIds(ids) {
     allDossiers = allDossiers.filter((d) => !ids.includes(d.id));
     renderTable();
   } catch (err) {
-    console.error(err);
+    console.error("Erreur suppression Firestore :", err);
     alert("Erreur lors de la suppression : " + err.message);
-    renderTable();
+    await loadDossiers();
   }
 }
 
