@@ -458,29 +458,39 @@ function renderTable(rows) {
       const label = found ? `${found.nom || ""} ${found.prenom || ""}`.trim() : id;
       if (!confirm(`Supprimer définitivement le dossier de ${label} ?`)) return;
 
-      addDeletedId(id);
-
+      btn.disabled = true;
       try {
         if (db && !String(id).startsWith("local_")) {
           await deleteDoc(doc(db, COLLECTION_NAME, id));
         }
+
+        addDeletedId(id);
+
         const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
         if (Array.isArray(localList)) {
           const nextLocal = localList.filter((x) => x.id !== id);
           localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(nextLocal));
         }
+
+        allInscriptions = allInscriptions.filter((x) => x.id !== id);
+        latestIdByAdherent = computeLatestByAdherent(allInscriptions);
+        updateStats(allInscriptions);
+        renderTable(getFilteredInscriptions());
+
+        if (adminStatusEl) {
+          adminStatusEl.textContent = `Dossier supprimé définitivement (${label}).`;
+          adminStatusEl.className = "status-msg ok";
+        }
       } catch (err) {
-        console.warn("Suppression distante partielle :", err);
-      }
-
-      allInscriptions = allInscriptions.filter((x) => x.id !== id);
-      latestIdByAdherent = computeLatestByAdherent(allInscriptions);
-      updateStats(allInscriptions);
-      renderTable(getFilteredInscriptions());
-
-      if (adminStatusEl) {
-        adminStatusEl.textContent = `Dossier supprimé définitivement (${label}).`;
-        adminStatusEl.className = "status-msg ok";
+        console.error("Échec suppression Firestore :", err);
+        btn.disabled = false;
+        if (adminStatusEl) {
+          adminStatusEl.textContent = `Suppression impossible dans Firestore : ${err.message}`;
+          adminStatusEl.className = "status-msg err";
+        }
+        alert(
+          `La suppression dans la base de données a échoué (${err.message}).\nVérifiez que "allow delete" est bien publié dans les règles Firestore.`
+        );
       }
     });
   });
@@ -591,8 +601,14 @@ function openDetailModal(item) {
 
       btnSavePayment.disabled = true;
       try {
+        let firestoreSaved = false;
         if (db && !String(item.id).startsWith("local_")) {
-          await updateDoc(doc(db, COLLECTION_NAME, item.id), updatedFields);
+          try {
+            await updateDoc(doc(db, COLLECTION_NAME, item.id), updatedFields);
+            firestoreSaved = true;
+          } catch (fsErr) {
+            console.warn("Firestore updateDoc refusé :", fsErr);
+          }
         }
 
         const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
@@ -600,8 +616,10 @@ function openDetailModal(item) {
           const idx = localList.findIndex((x) => x.id === item.id);
           if (idx !== -1) {
             localList[idx] = { ...localList[idx], ...updatedFields };
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localList));
+          } else {
+            localList.push({ ...item, ...updatedFields });
           }
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localList));
         }
 
         Object.assign(item, updatedFields);
@@ -609,8 +627,14 @@ function openDetailModal(item) {
         renderTable(getFilteredInscriptions());
 
         if (modalMsgEl) {
-          modalMsgEl.textContent = "État du paiement enregistré.";
-          modalMsgEl.className = "status-msg ok";
+          if (firestoreSaved) {
+            modalMsgEl.textContent = "État du paiement enregistré dans Firestore.";
+            modalMsgEl.className = "status-msg ok";
+          } else {
+            modalMsgEl.textContent =
+              "Enregistré localement uniquement (Firestore a refusé updateDoc : vérifiez les règles Firestore).";
+            modalMsgEl.className = "status-msg err";
+          }
         }
       } catch (err) {
         console.error("Erreur mise à jour paiement :", err);
