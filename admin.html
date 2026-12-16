@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CCRV41 — Espace Bureau / Inscriptions 2027</title>
+  <title>CCRV41 — Espace Bureau & Suivi des Inscriptions 2027</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -12,162 +12,113 @@
       <div class="club-title">
         <span class="badge-ffvelo">CCRV41</span>
         <div>
-          <h1>Espace Bureau — Inscriptions 2027</h1>
-          <p>Consultation des dossiers adultes & EFV jeunes, doublons/triplons, export Excel/CSV et déclaration d'assurance</p>
+          <h1>CCRV41 — Espace Bureau (Saison 2027)</h1>
+          <p>Consultation des dossiers, filtres, détail des autorisations/santé & export Excel</p>
         </div>
       </div>
-      <a href="index.html" class="btn btn-outline" style="text-decoration:none;">← Formulaire public</a>
+      <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+        <a href="index.html" class="btn btn-outline" style="text-decoration:none;">← Formulaire d'inscription</a>
+      </div>
     </div>
   </header>
 
   <main class="container">
-    <!-- Connexion Bureau -->
-    <section id="loginSection" class="form-page active" style="display:block;">
-      <h2>Accès réservé au Bureau</h2>
-      <p class="hint">Saisissez le mot de passe du bureau pour accéder aux inscriptions enregistrées.</p>
-      <form id="loginForm" action="#" method="post" style="max-width:420px;">
-        <label for="adminPass">Mot de passe bureau *</label>
-        <input type="password" id="adminPass" name="adminPass" required placeholder="••••••••" autocomplete="off" />
-        <div style="margin-top:1rem;">
-          <button type="submit" id="btnLoginSubmit" class="btn btn-primary">Se connecter</button>
-        </div>
-        <p id="loginError" class="status-msg err" style="margin-top:0.6rem;"></p>
-      </form>
-    </section>
-
-    <!-- Tableau de bord -->
-    <section id="dashboardSection" class="form-page" style="display:none;">
+    <section class="form-page">
+      <!-- Barre d'outils -->
       <div class="admin-toolbar">
         <div>
-          <h2 style="margin:0;">Inscriptions enregistrées (2027)</h2>
-          <p class="hint" style="margin:0.25rem 0 0;">
-            Toutes les saisies sont conservées : la date de saisie est indiquée sur les doublons/triplons et la version la plus récente fait référence.
-          </p>
+          <h2 style="margin:0; font-size:1.25rem; color:var(--primary);">Dossiers d'inscription & renouvellement</h2>
+          <p class="hint" style="margin:0.2rem 0 0;">Suivi des adhérents, pratiques, formules, montants et déclarations.</p>
         </div>
-        <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
-          <button type="button" id="btnExportExcel" class="btn btn-primary">Exporter Excel</button>
-          <button type="button" id="btnExportCsv" class="btn btn-outline">Exporter CSV</button>
-          <button type="button" id="btnResetInscriptions" class="btn btn-delete">Vider les inscriptions (0)</button>
-          <button type="button" id="btnLogout" class="btn btn-outline">Déconnexion</button>
+        <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
+          <button type="button" id="btnRefresh" class="btn btn-outline">Actualiser</button>
+          <button type="button" id="btnExportXlsx" class="btn btn-primary">Exporter Excel (.xlsx)</button>
+          <span id="adminStatus" class="status-msg"></span>
         </div>
       </div>
 
+      <!-- Cartes statistiques -->
       <div class="stats-grid">
         <div class="stat-card">
-          <div class="label">Inscriptions affichées</div>
-          <div class="value" id="statCount">0</div>
+          <div class="label">Total dossiers</div>
+          <div class="value" id="statTotal">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="label">Dossiers EFV / Jeunes</div>
+          <div class="value" id="statEfv">0</div>
         </div>
         <div class="stat-card">
           <div class="label">Renouvellements</div>
-          <div class="value" id="statRenewals">0</div>
+          <div class="value" id="statRenouvellement">0</div>
         </div>
         <div class="stat-card">
           <div class="label">Total cotisations</div>
-          <div class="value" id="statTotal">0,00 €</div>
+          <div class="value" id="statMontant">0,00 €</div>
         </div>
       </div>
 
+      <!-- Filtres & recherche -->
       <div class="filters-bar">
-        <input type="text" id="filterSearch" placeholder="Rechercher nom, prénom, n° licence, email..." />
-        <select id="filterType">
-          <option value="">Tous types d'inscription</option>
-          <option value="Nouvelle adhésion">Nouvelle adhésion</option>
-          <option value="Renouvellement">Renouvellement</option>
-        </select>
-        <select id="filterPaiement">
-          <option value="">Tous modes de paiement</option>
-          <option value="Virement">Virement</option>
-          <option value="Chèque">Chèque</option>
-          <option value="Espèces">Espèces</option>
-        </select>
+        <div>
+          <label for="searchAdherent">Recherche (nom, prénom, licence, e-mail, ville, pratique)</label>
+          <input type="text" id="searchAdherent" placeholder="Ex : DUPONT, 4100123, Gravel, EFV..." />
+        </div>
+        <div>
+          <label for="filterType">Type de dossier</label>
+          <select id="filterType">
+            <option value="ALL">Tous les types</option>
+            <option value="Nouvelle adhésion">Nouvelle adhésion</option>
+            <option value="Renouvellement">Renouvellement</option>
+          </select>
+        </div>
+        <div>
+          <label for="filterEfv">Périmètre EFV</label>
+          <select id="filterEfv">
+            <option value="ALL">Tous les dossiers</option>
+            <option value="EFV">EFV uniquement</option>
+            <option value="NON_EFV">Hors EFV</option>
+          </select>
+        </div>
       </div>
 
-      <div class="bulk-actions-bar" style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.85rem;">
-        <span id="selectedCountLabel" class="hint" style="margin:0;">0 ligne(s) sélectionnée(s)</span>
-        <button type="button" id="btnDeleteSelected" class="btn btn-delete" disabled>
-          Supprimer la sélection
-        </button>
-      </div>
-
+      <!-- Tableau principal (11 colonnes alignées avec admin.js) -->
       <div class="table-responsive">
-        <table class="data-table">
+        <table class="data-table" id="inscriptionsTable">
           <thead>
             <tr>
-              <th style="width:36px; text-align:center;">
-                <input type="checkbox" id="selectAllRows" title="Tout sélectionner" />
-              </th>
-              <th>Adhérent</th>
-              <th>Licence / Contact</th>
+              <th>Date</th>
               <th>Type</th>
-              <th>Activités & Formule</th>
-              <th>Montant / Mode</th>
-              <th>Date de saisie</th>
-              <th>Signature</th>
+              <th>N° Licence</th>
+              <th>Adhérent</th>
+              <th>Âge / Statut</th>
+              <th>Pratiques (Gravel / Cyclo / VTT / EFV)</th>
+              <th>Formule & Braquet</th>
+              <th>Montant</th>
+              <th>Santé & Autorisations</th>
+              <th>Engagements (OUI/NON)</th>
               <th>Actions</th>
             </tr>
           </thead>
-          <tbody id="dossiersBody">
-            <tr><td colspan="9">Chargement des dossiers...</td></tr>
+          <tbody>
+            <tr>
+              <td colspan="11" style="text-align:center; padding:1.25rem;">Chargement en cours...</td>
+            </tr>
           </tbody>
         </table>
       </div>
     </section>
   </main>
 
-  <script>
-    (function () {
-      const EXPECTED_PASS = "CCRV41-admin";
-      const form = document.getElementById("loginForm");
-      const input = document.getElementById("adminPass");
-      const btn = document.getElementById("btnLoginSubmit");
-      const errEl = document.getElementById("loginError");
-      const loginSec = document.getElementById("loginSection");
-      const dashSec = document.getElementById("dashboardSection");
+  <!-- Modale de consultation détaillée d'un dossier -->
+  <div id="detailModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:60; align-items:center; justify-content:center; padding:1rem;">
+    <div style="background:#ffffff; border-radius:16px; max-width:760px; width:100%; max-height:88vh; overflow-y:auto; padding:1.5rem; box-shadow:0 20px 45px rgba(15,23,42,0.25); position:relative;">
+      <div style="display:flex; justify-content:flex-end; margin-bottom:0.5rem;">
+        <button type="button" id="btnCloseModal" class="btn btn-outline">Fermer ✕</button>
+      </div>
+      <div id="detailModalBody"></div>
+    </div>
+  </div>
 
-      function openAdminPanel() {
-        if (loginSec) {
-          loginSec.classList.remove("active");
-          loginSec.style.display = "none";
-        }
-        if (dashSec) {
-          dashSec.classList.add("active");
-          dashSec.style.display = "block";
-        }
-        window.dispatchEvent(new Event("ccrv41:admin-unlocked"));
-      }
-
-      function verifyPassword(ev) {
-        if (ev) {
-          ev.preventDefault();
-          ev.stopPropagation();
-        }
-        const val = input ? input.value.trim() : "";
-        if (val === EXPECTED_PASS) {
-          if (errEl) errEl.textContent = "";
-          openAdminPanel();
-        } else {
-          if (errEl) errEl.textContent = "Mot de passe incorrect.";
-          if (input) {
-            input.value = "";
-            input.focus();
-          }
-        }
-        return false;
-      }
-
-      if (form) {
-        form.addEventListener("submit", verifyPassword);
-        form.onsubmit = verifyPassword;
-      }
-      if (btn) {
-        btn.addEventListener("click", function (ev) {
-          if (input && input.value.trim() === EXPECTED_PASS) {
-            verifyPassword(ev);
-          }
-        });
-      }
-    })();
-  </script>
   <script type="module" src="admin.js"></script>
 </body>
 </html>
