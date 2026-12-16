@@ -42,7 +42,7 @@ document.getElementById("btnBackToForm")?.addEventListener("click", (e) => {
 });
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE & COUPON ASSURANCE ORIGINAL
+// 1. CONFIGURATION FIREBASE & FOND DE PLAN PNG HD
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -59,9 +59,17 @@ const DELETED_IDS_KEY = "ccrv41_deleted_ids_2027";
 const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
 const PDF_LIB_CDN_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
 
-const INSURANCE_PDF_URL = "./declaration-licencie-2027.pdf";
+// Fond de plan PNG haute définition (A4 portrait conseillé : ex. 2480x3508 px à 300 DPI)
+const BACKGROUND_PNG_CANDIDATES = [
+  "./declaration-licencie-2027-hd.png",
+  "./declaration-licencie-2027.png"
+];
 const CLUB_NAME_LABEL = "CCRV41 - Saint-Laurent-Nouan";
 const PDF_CALIBRATION_GRID = false;
+
+// Format A4 standard en points PDF (595.28 x 841.89 pt)
+const A4_WIDTH = 595.28;
+const A4_HEIGHT = 841.89;
 
 // Purge définitive ciblée (à vider ou retirer quand vous ressaisirez l'inscription)
 const PERMANENT_PURGE_TARGETS = [
@@ -357,12 +365,41 @@ function formatFrDateString(isoOrDate) {
   return String(isoOrDate);
 }
 
-function splitDateParts(isoOrDate) {
+/**
+ * Décompose une date (AAAA-MM-JJ, JJ/MM/AAAA ou timestamp/Date) en { jj, mm, aaaa }
+ * sans aucun caractère "/" afin d'alimenter séparément chaque case.
+ */
+function splitDatePartsWithoutSlash(isoOrDate) {
   if (!isoOrDate) return { jj: "", mm: "", aaaa: "" };
-  const iso = String(isoOrDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (iso) return { jj: iso[3], mm: iso[2], aaaa: iso[1] };
-  const fr = String(isoOrDate).match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if (fr) return { jj: fr[1], mm: fr[2], aaaa: fr[3] };
+  const raw = String(isoOrDate).trim();
+
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) {
+    return {
+      jj: iso[3].replace(/\D/g, ""),
+      mm: iso[2].replace(/\D/g, ""),
+      aaaa: iso[1].replace(/\D/g, "")
+    };
+  }
+
+  const fr = raw.match(/^(\d{1,2})[\/\-\.\s](\d{1,2})[\/\-\.\s](\d{4})/);
+  if (fr) {
+    return {
+      jj: fr[1].padStart(2, "0").replace(/\D/g, ""),
+      mm: fr[2].padStart(2, "0").replace(/\D/g, ""),
+      aaaa: fr[3].replace(/\D/g, "")
+    };
+  }
+
+  const dt = new Date(raw);
+  if (!Number.isNaN(dt.getTime())) {
+    return {
+      jj: String(dt.getDate()).padStart(2, "0"),
+      mm: String(dt.getMonth() + 1).padStart(2, "0"),
+      aaaa: String(dt.getFullYear())
+    };
+  }
+
   return { jj: "", mm: "", aaaa: "" };
 }
 
@@ -398,7 +435,7 @@ function getHealthAndEngagementsSummary(item) {
 }
 
 // ============================================================================
-// 4. REPORT SUR LE COUPON "declaration-licencie-2027.pdf"
+// 4. GÉNÉRATION PDF A4 SUR FOND DE PLAN PNG HAUTE DÉFINITION
 // ============================================================================
 async function ensurePdfLibLoaded() {
   if (window.PDFLib) return window.PDFLib;
@@ -412,31 +449,51 @@ async function ensurePdfLibLoaded() {
   return window.PDFLib;
 }
 
+async function fetchBackgroundPngBytes() {
+  for (const url of BACKGROUND_PNG_CANDIDATES) {
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (resp.ok) {
+        return await resp.arrayBuffer();
+      }
+    } catch (_) {}
+  }
+  throw new Error(
+    `Aucun fond de plan PNG trouvé (${BACKGROUND_PNG_CANDIDATES.join(", ")}). Ajoutez l'image PNG HD à côté de admin.html.`
+  );
+}
+
+/**
+ * Coordonnées sur page A4 (595.28 x 841.89 pt, origine en bas à gauche).
+ * Les dates sont placées par cases séparées (JJ, MM, AAAA) sans slash "/".
+ */
 const COUPON_FIELD_MAP = {
-  jeSoussigne: { x: 115, y: 503, size: 9, bold: true },
-  soussigneJJ: { x: 81, y: 484, size: 8.5 },
-  soussigneMM: { x: 116, y: 484, size: 8.5 },
-  soussigneAAAA: { x: 142, y: 484, size: 8.5 },
+  jeSoussigne: { x: 115, y: 503, size: 9.5, bold: true },
+  soussigneJJ: { x: 81, y: 484, size: 9 },
+  soussigneMM: { x: 116, y: 484, size: 9 },
+  soussigneAAAA: { x: 145, y: 484, size: 9 },
 
-  mineurNomPrenom: { x: 215, y: 460, size: 9, bold: true },
-  mineurJJ: { x: 81, y: 440, size: 8.5 },
-  mineurMM: { x: 116, y: 440, size: 8.5 },
-  mineurAAAA: { x: 142, y: 440, size: 8.5 },
+  mineurNomPrenom: { x: 215, y: 460, size: 9.5, bold: true },
+  mineurJJ: { x: 81, y: 440, size: 9 },
+  mineurMM: { x: 116, y: 440, size: 9 },
+  mineurAAAA: { x: 145, y: 440, size: 9 },
 
-  nomClub: { x: 235, y: 426, size: 8.5, bold: true },
+  nomClub: { x: 235, y: 426, size: 9, bold: true },
 
-  chkNoticePriseConnaissance: { x: 56, y: 378, size: 8 },
-  chkNoticeInteretGaranties: { x: 56, y: 351, size: 8 },
-  chkChoixFormule: { x: 56, y: 311, size: 8 },
+  chkNoticePriseConnaissance: { x: 56, y: 378, size: 8.5 },
+  chkNoticeInteretGaranties: { x: 56, y: 351, size: 8.5 },
+  chkChoixFormule: { x: 56, y: 311, size: 8.5 },
 
-  chkMB: { x: 178.5, y: 311, size: 8 },
-  chkPB: { x: 247.5, y: 311, size: 8 },
-  chkGB: { x: 316.5, y: 311, size: 8 },
+  chkMB: { x: 178.5, y: 311, size: 8.5 },
+  chkPB: { x: 247.5, y: 311, size: 8.5 },
+  chkGB: { x: 316.5, y: 311, size: 8.5 },
 
-  chkAucuneOption: { x: 316.5, y: 284, size: 8 },
+  chkAucuneOption: { x: 316.5, y: 284, size: 8.5 },
 
-  faitA: { x: 78, y: 256, size: 8.5 },
-  faitLe: { x: 268, y: 256, size: 8.5 },
+  faitA: { x: 78, y: 256, size: 9 },
+  faitLeJJ: { x: 266, y: 256, size: 9 },
+  faitLeMM: { x: 294, y: 256, size: 9 },
+  faitLeAAAA: { x: 322, y: 256, size: 9 },
 
   signatureBox: { x: 65, y: 202, width: 170, height: 24 }
 };
@@ -474,14 +531,20 @@ function drawCalibrationGridOnPage(page, font, rgb) {
 }
 
 async function generateInsuranceCouponPdf(item) {
-  const resp = await fetch(INSURANCE_PDF_URL, { cache: "no-store" });
-  if (!resp.ok) {
-    throw new Error(`Fichier "${INSURANCE_PDF_URL}" introuvable (HTTP ${resp.status}).`);
-  }
-  const bytes = await resp.arrayBuffer();
+  const pngBytes = await fetchBackgroundPngBytes();
   const { PDFDocument, StandardFonts, rgb } = await ensurePdfLibLoaded();
-  const pdfDoc = await PDFDocument.load(bytes);
-  const page = pdfDoc.getPages()[0];
+
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
+
+  const bgImage = await pdfDoc.embedPng(pngBytes);
+  page.drawImage(bgImage, {
+    x: 0,
+    y: 0,
+    width: A4_WIDTH,
+    height: A4_HEIGHT
+  });
+
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   const ink = rgb(0.05, 0.1, 0.25);
@@ -496,7 +559,7 @@ async function generateInsuranceCouponPdf(item) {
     page.drawText(txt, {
       x: cfg.x,
       y: cfg.y,
-      size: cfg.size || 8.5,
+      size: cfg.size || 9,
       font: cfg.bold ? fontBold : fontRegular,
       color: ink
     });
@@ -507,7 +570,7 @@ async function generateInsuranceCouponPdf(item) {
     page.drawText("x", {
       x: cfg.x,
       y: cfg.y,
-      size: cfg.size || 8,
+      size: cfg.size || 8.5,
       font: fontBold,
       color: ink
     });
@@ -518,19 +581,19 @@ async function generateInsuranceCouponPdf(item) {
 
   if (item?.estMineur) {
     drawText(COUPON_FIELD_MAP.jeSoussigne, repFull || adherentFull);
-    const rd = splitDateParts(item?.rep1DateNaissance);
+    const rd = splitDatePartsWithoutSlash(item?.rep1DateNaissance);
     drawText(COUPON_FIELD_MAP.soussigneJJ, rd.jj);
     drawText(COUPON_FIELD_MAP.soussigneMM, rd.mm);
     drawText(COUPON_FIELD_MAP.soussigneAAAA, rd.aaaa);
 
     drawText(COUPON_FIELD_MAP.mineurNomPrenom, adherentFull);
-    const md = splitDateParts(item?.dateNaissance);
+    const md = splitDatePartsWithoutSlash(item?.dateNaissance);
     drawText(COUPON_FIELD_MAP.mineurJJ, md.jj);
     drawText(COUPON_FIELD_MAP.mineurMM, md.mm);
     drawText(COUPON_FIELD_MAP.mineurAAAA, md.aaaa);
   } else {
     drawText(COUPON_FIELD_MAP.jeSoussigne, adherentFull);
-    const ad = splitDateParts(item?.dateNaissance);
+    const ad = splitDatePartsWithoutSlash(item?.dateNaissance);
     drawText(COUPON_FIELD_MAP.soussigneJJ, ad.jj);
     drawText(COUPON_FIELD_MAP.soussigneMM, ad.mm);
     drawText(COUPON_FIELD_MAP.soussigneAAAA, ad.aaaa);
@@ -549,7 +612,10 @@ async function generateInsuranceCouponPdf(item) {
   drawX(COUPON_FIELD_MAP.chkAucuneOption, true);
 
   drawText(COUPON_FIELD_MAP.faitA, item?.faitA || "Saint-Laurent-Nouan");
-  drawText(COUPON_FIELD_MAP.faitLe, formatFrDateString(item?.faitLe || formatDateDisplay(item)));
+  const faitDate = splitDatePartsWithoutSlash(item?.faitLe || formatDateDisplay(item));
+  drawText(COUPON_FIELD_MAP.faitLeJJ, faitDate.jj);
+  drawText(COUPON_FIELD_MAP.faitLeMM, faitDate.mm);
+  drawText(COUPON_FIELD_MAP.faitLeAAAA, faitDate.aaaa);
 
   if (item?.signatureDataUrl && String(item.signatureDataUrl).startsWith("data:image/png;base64,")) {
     try {
