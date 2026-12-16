@@ -129,7 +129,6 @@ document.querySelectorAll("input.oui-non-group").forEach((cb) => {
         if (other !== cb) other.checked = false;
       });
     } else {
-      // Garantit qu'une seule case reste cochée par question
       cb.checked = true;
     }
   });
@@ -203,9 +202,10 @@ if (btnClearSignature && canvas && ctx) {
 }
 
 // ============================================================================
-// 5. ÉTATS DYNAMIQUES (TARIFS, MINEUR / EFV, QUESTIONNAIRES, RENOUVELLEMENT)
+// 5. ÉTATS DYNAMIQUES (RECHERCHE, TARIFS, MINEUR / EFV, VALIDATION SANS MODIF)
 // ============================================================================
 const typeInscriptionEl = document.getElementById("typeInscription");
+const numLicenceInputEl = document.getElementById("numLicence");
 const renewalLookupBoxEl = document.getElementById("renewalLookupBox");
 const lookupLicenceEl = document.getElementById("lookupLicence");
 const lookupNomEl = document.getElementById("lookupNom");
@@ -250,15 +250,21 @@ function setValidationSansModificationVisibility(visible, uncheck = true) {
   }
 }
 
-function syncRenewalLookupVisibility() {
+function syncLookupBoxVisibility() {
   const isRenewal = typeInscriptionEl?.value === "Renouvellement";
+  const hasLicenceTyped = Boolean((numLicenceInputEl?.value || "").trim());
+  const shouldShowBox = isRenewal || hasLicenceTyped;
+
   if (renewalLookupBoxEl) {
-    renewalLookupBoxEl.style.display = isRenewal ? "block" : "none";
+    renewalLookupBoxEl.style.display = shouldShowBox ? "block" : "none";
   }
+
+  if (shouldShowBox && hasLicenceTyped && lookupLicenceEl && !lookupLicenceEl.value.trim()) {
+    lookupLicenceEl.value = numLicenceInputEl.value.trim();
+  }
+
   if (!isRenewal) {
     matchedDossierLoaded = false;
-    if (lookupStatusEl) lookupStatusEl.textContent = "";
-    renderLookupMatches([]);
     setValidationSansModificationVisibility(false, true);
   } else {
     setValidationSansModificationVisibility(matchedDossierLoaded, false);
@@ -266,9 +272,15 @@ function syncRenewalLookupVisibility() {
 }
 
 if (typeInscriptionEl) {
-  typeInscriptionEl.addEventListener("change", syncRenewalLookupVisibility);
+  typeInscriptionEl.addEventListener("change", syncLookupBoxVisibility);
 }
-syncRenewalLookupVisibility();
+if (numLicenceInputEl) {
+  numLicenceInputEl.addEventListener("input", () => {
+    syncLookupBoxVisibility();
+    if (validationSansModificationEl) validationSansModificationEl.checked = false;
+  });
+}
+syncLookupBoxVisibility();
 
 function isMinorForSeason2027(dobStr) {
   if (!dobStr) return false;
@@ -316,12 +328,10 @@ function syncMinorAndHealthSections() {
     sectionMineurAutorisationEl.style.display = isMinor ? "block" : "none";
   }
 
-  // Questionnaire santé jeune uniquement si mineur ET pratique EFV sélectionnée
   if (blocQuestionnaireSanteJeuneEl) {
     blocQuestionnaireSanteJeuneEl.style.display = isMinor && isEfvSelected ? "block" : "none";
   }
 
-  // Pour les non-mineurs : uniquement la case à cocher du questionnaire santé adulte
   if (blocQuestionnaireSanteAdulteEl) {
     blocQuestionnaireSanteAdulteEl.style.display = !isMinor ? "block" : "none";
   }
@@ -357,16 +367,14 @@ function updateTotalMontant() {
   }
 );
 
-["numLicence", "nom", "prenom", "email", "telephone", "adresse", "codePostal", "ville"].forEach(
-  (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.addEventListener("input", () => {
-        if (validationSansModificationEl) validationSansModificationEl.checked = false;
-      });
-    }
+["nom", "prenom", "email", "telephone", "adresse", "codePostal", "ville"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) {
+    el.addEventListener("input", () => {
+      if (validationSansModificationEl) validationSansModificationEl.checked = false;
+    });
   }
-);
+});
 
 syncMinorAndHealthSections();
 updateTotalMontant();
@@ -742,7 +750,7 @@ function renderLookupMatches(matches) {
 
   lookupResultsListEl.style.display = "block";
   lookupResultsListEl.innerHTML =
-    `<div style="font-size:0.85rem; font-weight:600; margin-bottom:0.35rem;">Plusieurs dossiers trouvés (la version la plus récente est appliquée par défaut) :</div>` +
+    `<div style="font-size:0.85rem; font-weight:600; margin-bottom:0.35rem;">Plusieurs fiches trouvées (la plus récente est appliquée par défaut) :</div>` +
     matches
       .map((item, idx) => {
         const dtLabel = getDossierTimestamp(item)
@@ -762,7 +770,7 @@ function renderLookupMatches(matches) {
       if (chosen) {
         fillFormFromDossier(chosen);
         if (lookupStatusEl) {
-          lookupStatusEl.textContent = `Dossier sélectionné (${chosen._sourceLabel}) : ${(chosen.nom || "").toUpperCase()} ${chosen.prenom || ""} — Licence ${chosen.numLicence || "—"}`;
+          lookupStatusEl.textContent = `Fiche importée (${chosen._sourceLabel}) : ${(chosen.nom || "").toUpperCase()} ${chosen.prenom || ""} — Licence ${chosen.numLicence || "—"}`;
           lookupStatusEl.className = "status-msg ok";
         }
       }
@@ -771,9 +779,15 @@ function renderLookupMatches(matches) {
 }
 
 async function handleSearchDossier() {
-  const licQuery = normalizeLicence(lookupLicenceEl?.value || "");
-  const nomQuery = normalizeText(lookupNomEl?.value || "");
-  const prenomQuery = normalizeText(lookupPrenomEl?.value || "");
+  const licQuery = normalizeLicence(
+    lookupLicenceEl?.value || numLicenceInputEl?.value || ""
+  );
+  const nomQuery = normalizeText(
+    lookupNomEl?.value || document.getElementById("nom")?.value || ""
+  );
+  const prenomQuery = normalizeText(
+    lookupPrenomEl?.value || document.getElementById("prenom")?.value || ""
+  );
 
   const hasFullName = Boolean(nomQuery && prenomQuery);
 
@@ -811,7 +825,7 @@ async function handleSearchDossier() {
       setValidationSansModificationVisibility(false, true);
       renderLookupMatches([]);
       if (lookupStatusEl) {
-        lookupStatusEl.textContent = "Aucun dossier trouvé avec ces critères.";
+        lookupStatusEl.textContent = "Aucune fiche trouvée avec ce numéro de licence ou ce nom/prénom.";
         lookupStatusEl.className = "status-msg err";
       }
       return;
@@ -823,12 +837,12 @@ async function handleSearchDossier() {
 
     if (lookupStatusEl) {
       const suffix =
-        matches.length > 1 ? ` (${matches.length} dossiers trouvés, version la plus récente chargée)` : "";
-      lookupStatusEl.textContent = `Dossier chargé (${latest._sourceLabel}) : ${(latest.nom || "").toUpperCase()} ${latest.prenom || ""} — Licence ${latest.numLicence || "—"}${suffix}`;
+        matches.length > 1 ? ` (${matches.length} fiches trouvées, version la plus récente importée)` : "";
+      lookupStatusEl.textContent = `Fiche importée (${latest._sourceLabel}) : ${(latest.nom || "").toUpperCase()} ${latest.prenom || ""} — Licence ${latest.numLicence || "—"}${suffix}`;
       lookupStatusEl.className = "status-msg ok";
     }
   } catch (err) {
-    console.error("Erreur recherche dossier :", err);
+    console.error("Erreur recherche fiche :", err);
     matchedDossierLoaded = false;
     setValidationSansModificationVisibility(false, true);
     if (lookupStatusEl) {
@@ -913,7 +927,7 @@ if (inscriptionForm) {
 
     const payload = {
       typeInscription: typeInscriptionEl?.value || "Nouvelle adhésion",
-      numLicence: document.getElementById("numLicence")?.value?.trim() || "",
+      numLicence: numLicenceInputEl?.value?.trim() || "",
       validationSansModification: Boolean(
         canValidateUnchanged && validationSansModificationEl?.checked
       ),
@@ -997,7 +1011,7 @@ if (inscriptionForm) {
       if (lookupStatusEl) lookupStatusEl.textContent = "";
       renderLookupMatches([]);
       setValidationSansModificationVisibility(false, true);
-      syncRenewalLookupVisibility();
+      syncLookupBoxVisibility();
       syncMinorAndHealthSections();
       updateTotalMontant();
     } catch (err) {
