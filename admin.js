@@ -61,8 +61,6 @@ const PDF_LIB_CDN_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-li
 
 const INSURANCE_PDF_URL = "./declaration-licencie-2027.pdf";
 const CLUB_NAME_LABEL = "CCRV41 - Saint-Laurent-Nouan";
-
-// Activez la grille (x, y) pour relever les positions exactes sur le PDF, puis repassez à false
 const PDF_CALIBRATION_GRID = true;
 
 // Purge définitive ciblée (à vider ou retirer quand vous ressaisirez l'inscription)
@@ -120,9 +118,11 @@ function getDeletedIdsSet() {
 }
 
 function addDeletedId(id) {
-  const set = getDeletedIdsSet();
-  set.add(String(id));
-  localStorage.setItem(DELETED_IDS_KEY, JSON.stringify([...set]));
+  try {
+    const set = getDeletedIdsSet();
+    set.add(String(id));
+    localStorage.setItem(DELETED_IDS_KEY, JSON.stringify([...set]));
+  } catch (_) {}
 }
 
 function normalizePersonNamePart(val) {
@@ -160,8 +160,10 @@ function matchesPermanentPurgeTarget(item) {
 }
 
 async function purgeTargetedInscriptionsFromFirestore(rawDocs) {
-  if (!Array.isArray(rawDocs) || rawDocs.length === 0) return rawDocs;
+  if (!Array.isArray(rawDocs) || rawDocs.length === 0) return [];
 
   const keptDocs = [];
   for (const d of rawDocs) {
-    const data = { id: d.id, ...d.data() };
+    let data = null;
+    try {
+      data = { id: d.id,
