@@ -48,7 +48,7 @@ if (btnBackToFormEl) {
 }
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE
+// 1. CONFIGURATION FIREBASE & COUPON ASSURANCE ORIGINAL
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -63,6 +63,12 @@ const COLLECTION_NAME = "inscriptions_2027";
 const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
 const DELETED_IDS_KEY = "ccrv41_deleted_ids_2027";
 const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+const PDF_LIB_CDN_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
+
+const INSURANCE_PDF_URL = "./declaration-licencie-2027.pdf";
+const CLUB_NAME_LABEL = "CCRV41 — Saint-Laurent-Nouan";
+// Passez à true temporairement pour imprimer une grille (x, y) si vous voulez affiner au millimètre
+const PDF_CALIBRATION_GRID = false;
 
 let db = null;
 try {
@@ -169,6 +175,41 @@ function computeLatestByAdherent(items) {
   return latestIds;
 }
 
+/**
+ * Nettoie les doublons dans localStorage en conservant uniquement la ligne
+ * la plus récente pour chaque inscrit (et en excluant les IDs supprimés).
+ */
+function deduplicateLocalStorageInscriptions(deletedIds = new Set()) {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+
+    const validItems = raw.filter((item) => {
+      if (!item || typeof item !== "object") return false;
+      if (item.id && deletedIds.has(String(item.id))) return false;
+      return true;
+    });
+
+    const latestByIdentity = new Map();
+    validItems.forEach((item) => {
+      const key = normalizeIdentityKey(item);
+      const current = latestByIdentity.get(key);
+      if (!current || getTimestampMs(item) >= getTimestampMs(current)) {
+        latestByIdentity.set(key, item);
+      }
+    });
+
+    const cleanedLatest = [...latestByIdentity.values()].sort(
+      (a, b) => getTimestampMs(b) - getTimestampMs(a)
+    );
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(cleanedLatest));
+    return cleanedLatest;
+  } catch (err) {
+    console.warn("Nettoyage des doublons localStorage ignoré :", err);
+    return [];
+  }
+}
+
 function isPaymentReceived(item) {
   const mode = item.modePaiement || "Virement";
   if (mode === "Virement") return Boolean(item.virementRecu);
@@ -253,6 +294,32 @@ function formatDateDisplay(item) {
   return item.faitLe || "—";
 }
 
+function formatFrDateString(isoOrDate) {
+  if (!isoOrDate) return "";
+  const m = String(isoOrDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  const d = new Date(isoOrDate);
+  if (!Number.isNaN(d.getTime())) return d.toLocaleDateString("fr-FR");
+  return String(isoOrDate);
+}
+
+function splitDateParts(isoOrDate) {
+  if (!isoOrDate) return { jj: "", mm: "", aaaa: "" };
+  const iso = String(isoOrDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (iso) return { jj: iso[3], mm: iso[2], aaaa: iso[1] };
+  const fr = String(isoOrDate).match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (fr) return { jj: fr[1], mm: fr[2], aaaa: fr[3] };
+  const d = new Date(isoOrDate);
+  if (!Number.isNaN(d.getTime())) {
+    return {
+      jj: String(d.getDate()).padStart(2, "0"),
+      mm: String(d.getMonth() + 1).padStart(2, "0"),
+      aaaa: String(d.getFullYear())
+    };
+  }
+  return { jj: "", mm: "", aaaa: "" };
+}
+
 function hasPractice(item, keyword) {
   const acts = Array.isArray(item.activites) ? item.activites : [];
   const target = keyword.toLowerCase();
@@ -289,7 +356,239 @@ function getHealthAndEngagementsSummary(item) {
 }
 
 // ============================================================================
-// 4. CHARGEMENT DES DOSSIERS
+// 4. REPORT SUR LE COUPON "declaration-licencie-2027.pdf" (A4 PORTRAIT, 1 PAGE)
+// ============================================================================
+function ensurePdfLibLoaded() {
+  return new Promise((resolve, reject) => {
+    if (window.PDFLib) {
+      resolve(window.PDFLib);
+      return;
+    }
+    const existing = document.querySelector('script[data-pdflib-loader="1"]');
+    if (existing) {
+      existing.addEventListener("load", () => resolve(window.PDFLib));
+      existing.addEventListener("error", () => reject(new Error("Impossible de charger pdf-lib.")));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = PDF_LIB_CDN_URL;
+    script.async = true;
+    script.dataset.pdflibLoader = "1";
+    script.onload = () => {
+      if (window.PDFLib) resolve(window.PDFLib);
+      else reject(new Error("pdf-lib indisponible après chargement."));
+    };
+    script.onerror = () => reject(new Error("Échec du chargement de pdf-lib."));
+    document.head.appendChild(script);
+  });
+}
+
+function safePdfText(val) {
+  return String(val ?? "")
+    .replace(/—/g, "-")
+    .replace(/–/g, "-")
+    .replace(/’/g, "'")
+    .replace(/€/g, "EUR")
+    .replace(/[\u0000-\u001F]/g, " ")
+    .trim();
+}
+
+const COUPON_FIELD_MAP = {
+  jeSoussigne: { x: 112, y: 502, size: 10, bold: true },
+  soussigneJJ: { x: 76, y: 485, size: 9.5 },
+  soussigneMM: { x: 115, y: 485, size: 9.5 },
+  soussigneAAAA: { x: 148, y: 485, size: 9.5 },
+
+  mineurNomPrenom: { x: 205, y: 458, size: 10, bold: true },
+  mineurJJ: { x: 78, y: 440, size: 9.5 },
+  mineurMM: { x: 118, y: 440, size: 9.5 },
+  mineurAAAA: { x: 152, y: 440, size: 9.5 },
+
+  nomClub: { x: 232, y: 421, size: 9.5, bold: true },
+
+  chkNoticePriseConnaissance: { x: 35, y: 378, size: 10 },
+  chkNoticeInteretGaranties: { x: 35, y: 351, size: 10 },
+  chkChoixFormule: { x: 35, y: 311, size: 10 },
+
+  chkMB: { x: 168, y: 311, size: 10 },
+  chkPB: { x: 236, y: 311, size: 10 },
+  chkGB: { x: 304, y: 311, size: 10 },
+
+  chkAucuneOption: { x: 312, y: 284, size: 10 },
+
+  faitA: { x: 68, y: 258, size: 9.5 },
+  faitLe: { x: 252, y: 258, size: 9.5 },
+
+  signatureBox: { x: 40, y: 180, width: 220, height: 55 }
+};
+
+function drawCalibrationGridOnPage(page, font, rgb) {
+  const { width, height } = page.getSize();
+  const gridColor = rgb(0.85, 0.15, 0.15);
+
+  for (let x = 0; x <= width; x += 25) {
+    page.drawLine({
+      start: { x, y: 0 },
+      end: { x, y: height },
+      thickness: x % 50 === 0 ? 0.5 : 0.2,
+      color: gridColor,
+      opacity: x % 50 === 0 ? 0.55 : 0.25
+    });
+    if (x % 50 === 0) {
+      page.drawText(`${x}`, { x: x + 2, y: height - 12, size: 7, font, color: gridColor });
+      page.drawText(`${x}`, { x: x + 2, y: 10, size: 7, font, color: gridColor });
+    }
+  }
+
+  for (let y = 0; y <= height; y += 25) {
+    page.drawLine({
+      start: { x: 0, y },
+      end: { x: width, y },
+      thickness: y % 50 === 0 ? 0.5 : 0.2,
+      color: gridColor,
+      opacity: y % 50 === 0 ? 0.55 : 0.25
+    });
+    if (y % 50 === 0) {
+      page.drawText(`${y}`, { x: 3, y: y + 2, size: 7, font, color: gridColor });
+    }
+  }
+}
+
+async function generateInsuranceCouponPdf(item) {
+  const pdfResp = await fetch(INSURANCE_PDF_URL, { cache: "no-store" });
+  if (!pdfResp.ok) {
+    throw new Error(
+      `Impossible de charger le modèle original "${INSURANCE_PDF_URL}" (HTTP ${pdfResp.status}). Vérifiez qu'il est présent dans le dépôt GitHub.`
+    );
+  }
+
+  const existingPdfBytes = await pdfResp.arrayBuffer();
+  const { PDFDocument, StandardFonts, rgb } = await ensurePdfLibLoaded();
+
+  const pdfDoc = await PDFDocument.load(existingPdfBytes);
+  const pages = pdfDoc.getPages();
+  if (!pages || pages.length === 0) {
+    throw new Error("Le fichier PDF original ne contient aucune page.");
+  }
+
+  const page = pages[0];
+  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const inkColor = rgb(0.05, 0.1, 0.25);
+
+  const drawTextAt = (cfg, value) => {
+    const txt = safePdfText(value);
+    if (!txt || !cfg) return;
+    page.drawText(txt, {
+      x: cfg.x,
+      y: cfg.y,
+      size: cfg.size || 9.5,
+      font: cfg.bold ? fontBold : fontRegular,
+      color: inkColor
+    });
+  };
+
+  const drawCheckAt = (cfg, checked) => {
+    if (!checked || !cfg) return;
+    page.drawText("X", {
+      x: cfg.x,
+      y: cfg.y,
+      size: cfg.size || 10,
+      font: fontBold,
+      color: inkColor
+    });
+  };
+
+  if (PDF_CALIBRATION_GRID) {
+    drawCalibrationGridOnPage(page, fontRegular, rgb);
+  }
+
+  const adherentFull = `${(item.nom || "").toUpperCase()} ${item.prenom || ""}`.trim();
+  const repFull = `${(item.rep1Nom || "").toUpperCase()} ${item.rep1Prenom || ""}`.trim();
+
+  if (item.estMineur) {
+    drawTextAt(COUPON_FIELD_MAP.jeSoussigne, repFull || adherentFull);
+    const repDate = splitDateParts(item.rep1DateNaissance);
+    drawTextAt(COUPON_FIELD_MAP.soussigneJJ, repDate.jj);
+    drawTextAt(COUPON_FIELD_MAP.soussigneMM, repDate.mm);
+    drawTextAt(COUPON_FIELD_MAP.soussigneAAAA, repDate.aaaa);
+
+    drawTextAt(COUPON_FIELD_MAP.mineurNomPrenom, adherentFull);
+    const minDate = splitDateParts(item.dateNaissance);
+    drawTextAt(COUPON_FIELD_MAP.mineurJJ, minDate.jj);
+    drawTextAt(COUPON_FIELD_MAP.mineurMM, minDate.mm);
+    drawTextAt(COUPON_FIELD_MAP.mineurAAAA, minDate.aaaa);
+  } else {
+    drawTextAt(COUPON_FIELD_MAP.jeSoussigne, adherentFull);
+    const adDate = splitDateParts(item.dateNaissance);
+    drawTextAt(COUPON_FIELD_MAP.soussigneJJ, adDate.jj);
+    drawTextAt(COUPON_FIELD_MAP.soussigneMM, adDate.mm);
+    drawTextAt(COUPON_FIELD_MAP.soussigneAAAA, adDate.aaaa);
+  }
+
+  drawTextAt(COUPON_FIELD_MAP.nomClub, CLUB_NAME_LABEL);
+
+  const noticeOk = item.noticeAssureur !== "NON";
+  drawCheckAt(COUPON_FIELD_MAP.chkNoticePriseConnaissance, noticeOk);
+  drawCheckAt(COUPON_FIELD_MAP.chkNoticeInteretGaranties, noticeOk);
+  drawCheckAt(COUPON_FIELD_MAP.chkChoixFormule, true);
+
+  const braquet = (item.formuleBraquet || "PB").toUpperCase();
+  drawCheckAt(COUPON_FIELD_MAP.chkMB, braquet === "MB");
+  drawCheckAt(COUPON_FIELD_MAP.chkPB, braquet === "PB");
+  drawCheckAt(COUPON_FIELD_MAP.chkGB, braquet === "GB");
+
+  drawCheckAt(COUPON_FIELD_MAP.chkAucuneOption, true);
+
+  drawTextAt(COUPON_FIELD_MAP.faitA, item.faitA || "Saint-Laurent-Nouan");
+  drawTextAt(COUPON_FIELD_MAP.faitLe, formatFrDateString(item.faitLe || formatDateDisplay(item)));
+
+  if (
+    item.signatureDataUrl &&
+    String(item.signatureDataUrl).startsWith("data:image/png;base64,") &&
+    COUPON_FIELD_MAP.signatureBox
+  ) {
+    try {
+      const sigPng = await pdfDoc.embedPng(item.signatureDataUrl);
+      const box = COUPON_FIELD_MAP.signatureBox;
+      const scale = Math.min(box.width / sigPng.width, box.height / sigPng.height);
+      const drawW = sigPng.width * scale;
+      const drawH = sigPng.height * scale;
+      page.drawImage(sigPng, {
+        x: box.x,
+        y: box.y + (box.height - drawH) / 2,
+        width: drawW,
+        height: drawH
+      });
+    } catch (sigErr) {
+      console.warn("Intégration signature PNG ignorée :", sigErr);
+    }
+  }
+
+  const savedBytes = await pdfDoc.save();
+  const blob = new Blob([savedBytes], { type: "application/pdf" });
+  const url = URL.createObjectURL(blob);
+
+  const safeNom = String(item.nom || "Adherent")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9_-]/g, "_");
+  const safePrenom = String(item.prenom || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^A-Za-z0-9_-]/g, "_");
+
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `declaration-licencie-2027_${safeNom}_${safePrenom}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+
+// ============================================================================
+// 5. CHARGEMENT DES DOSSIERS + DÉDUPLICATION (GARDE LE PLUS RÉCENT)
 // ============================================================================
 async function loadInscriptions() {
   if (adminStatusEl) {
@@ -308,17 +607,27 @@ async function loadInscriptions() {
         .map((d) => ({ id: d.id, ...d.data() }));
     }
 
-    try {
-      const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
-      if (Array.isArray(localList)) {
-        const existingIds = new Set(items.map((x) => x.id));
-        localList.forEach((loc) => {
-          if (!existingIds.has(loc.id) && !deletedIds.has(loc.id)) {
-            items.push(loc);
-          }
-        });
-      }
-    } catch (_) {}
+    const localLatestList = deduplicateLocalStorageInscriptions(deletedIds);
+    if (Array.isArray(localLatestList) && localLatestList.length > 0) {
+      const existingIds = new Set(items.map((x) => String(x.id)));
+      const existingIdentities = new Set(items.map((x) => normalizeIdentityKey(x)));
+      const remainingLocal = [];
+
+      localLatestList.forEach((loc) => {
+        const locId = String(loc.id || "");
+        const locKey = normalizeIdentityKey(loc);
+        const alreadyInFirestore =
+          (locId && existingIds.has(locId)) ||
+          (!locId.startsWith("local_") && existingIdentities.has(locKey));
+
+        if (!alreadyInFirestore && !deletedIds.has(locId)) {
+          items.push(loc);
+          remainingLocal.push(loc);
+        }
+      });
+
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(remainingLocal));
+    }
 
     items.sort((a, b) => getTimestampMs(b) - getTimestampMs(a));
 
@@ -398,7 +707,7 @@ function getFilteredInscriptions() {
 }
 
 // ============================================================================
-// 5. AFFICHAGE TABLEAU, MISE À JOUR PAIEMENT & SUPPRESSION DÉFINITIVE
+// 6. AFFICHAGE TABLEAU, MISE À JOUR PAIEMENT, PDF & SUPPRESSION DÉFINITIVE
 // ============================================================================
 function renderTable(rows) {
   if (!tbodyEl) return;
@@ -437,6 +746,7 @@ function renderTable(rows) {
           <td><small>${getHealthAndEngagementsSummary(item)}</small></td>
           <td style="white-space:nowrap;">
             <button type="button" class="btn btn-outline btn-detail" data-id="${item.id}" style="padding:0.25rem 0.55rem; min-height:32px; font-size:0.8rem;">Voir / Paiement</button>
+            <button type="button" class="btn btn-outline btn-pdf-row" data-id="${item.id}" style="padding:0.25rem 0.55rem; min-height:32px; font-size:0.8rem;">PDF</button>
             <button type="button" class="btn btn-outline btn-delete" data-id="${item.id}" style="padding:0.25rem 0.55rem; min-height:32px; font-size:0.8rem; color:#b91c1c; border-color:#fca5a5;">Suppr.</button>
           </td>
         </tr>
@@ -448,6 +758,27 @@ function renderTable(rows) {
     btn.addEventListener("click", () => {
       const found = allInscriptions.find((x) => x.id === btn.dataset.id);
       if (found) openDetailModal(found);
+    });
+  });
+
+  tbodyEl.querySelectorAll(".btn-pdf-row").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const found = allInscriptions.find((x) => x.id === btn.dataset.id);
+      if (!found) return;
+      try {
+        await generateInsuranceCouponPdf(found);
+        if (adminStatusEl) {
+          adminStatusEl.textContent = `Coupon PDF généré pour ${(found.nom || "").toUpperCase()} ${found.prenom || ""}.`;
+          adminStatusEl.className = "status-msg ok";
+        }
+      } catch (err) {
+        console.error("Erreur génération PDF :", err);
+        if (adminStatusEl) {
+          adminStatusEl.textContent = "Erreur PDF : " + err.message;
+          adminStatusEl.className = "status-msg err";
+        }
+        alert("Erreur lors de la génération du PDF assurance : " + err.message);
+      }
     });
   });
 
@@ -533,7 +864,7 @@ function openDetailModal(item) {
   detailBodyEl.innerHTML = `
     <h2>${(item.nom || "").toUpperCase()} ${item.prenom || ""}</h2>
     <p><strong>Type :</strong> ${item.typeInscription || "—"} • <strong>N° Licence :</strong> ${item.numLicence || "—"} • <strong>Validation sans modif :</strong> ${item.validationSansModification ? "OUI" : "NON"}</p>
-    <p><strong>Naissance :</strong> ${item.dateNaissance || "—"} (${item.estMineur ? "Mineur" : "Non-mineur"}) • <strong>Tél :</strong> ${item.telephone || "—"} • <strong>Email :</strong> ${item.email || "—"}</p>
+    <p><strong>Naissance :</strong> ${formatFrDateString(item.dateNaissance) || "—"} (${item.estMineur ? "Mineur" : "Non-mineur"}) • <strong>Tél :</strong> ${item.telephone || "—"} • <strong>Email :</strong> ${item.email || "—"}</p>
     <p><strong>Adresse :</strong> ${item.adresse || "—"}, ${item.codePostal || ""} ${item.ville || ""}</p>
     <p><strong>Pratiques :</strong> ${getPracticesSummary(item)}</p>
     <p><strong>Formule :</strong> ${item.formuleCotisation || "—"} • <strong>Braquet :</strong> ${item.formuleBraquet || "—"} • <strong>Revue fédérale :</strong> ${item.abonnementRevue ? "OUI (+35,00 €)" : "NON"} • <strong>Total :</strong> <strong>${item.montantTotal || "0,00 €"}</strong></p>
@@ -560,13 +891,14 @@ function openDetailModal(item) {
       </div>
       <div style="margin-top:0.75rem; display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
         <button type="button" id="btnSavePaymentStatus" class="btn btn-primary">Enregistrer l'état du paiement</button>
+        <button type="button" id="btnGenerateInsurancePdf" class="btn btn-outline">📄 Générer PDF assurance</button>
         <span id="modalPaymentStatusMsg" class="status-msg"></span>
       </div>
     </div>
 
     ${
       item.rep1Nom || item.rep1Prenom
-        ? `<p><strong>Représentant légal :</strong> ${item.rep1Nom || ""} ${item.rep1Prenom || ""} (${item.rep1DateNaissance || "—"})</p>`
+        ? `<p><strong>Représentant légal :</strong> ${item.rep1Nom || ""} ${item.rep1Prenom || ""} (${formatFrDateString(item.rep1DateNaissance) || "—"})</p>`
         : ""
     }
     ${authBlock}
@@ -580,14 +912,44 @@ function openDetailModal(item) {
       <li>Respect règlement intérieur : <strong>${item.respectReglement || "—"}</strong></li>
       <li>Communication coordonnées : <strong>${item.commCoordonnees || "—"}</strong></li>
     </ul>
-    <p><strong>Fait à :</strong> ${item.faitA || "—"} <strong>le :</strong> ${item.faitLe || "—"}</p>
+    <p><strong>Fait à :</strong> ${item.faitA || "—"} <strong>le :</strong> ${formatFrDateString(item.faitLe) || "—"}</p>
     ${sigHtml}
   `;
 
   detailModalEl.style.display = "flex";
 
-  const btnSavePayment = document.getElementById("btnSavePaymentStatus");
+  const btnPdf = document.getElementById("btnGenerateInsurancePdf");
   const modalMsgEl = document.getElementById("modalPaymentStatusMsg");
+
+  if (btnPdf) {
+    btnPdf.addEventListener("click", async () => {
+      btnPdf.disabled = true;
+      try {
+        const currentSnapshot = {
+          ...item,
+          virementRecu: Boolean(document.getElementById("modalVirementRecu")?.checked),
+          chequeRecu: Boolean(document.getElementById("modalChequeRecu")?.checked),
+          chequePoseBanque: Boolean(document.getElementById("modalChequePoseBanque")?.checked),
+          especesRecu: Boolean(document.getElementById("modalEspecesRecu")?.checked)
+        };
+        await generateInsuranceCouponPdf(currentSnapshot);
+        if (modalMsgEl) {
+          modalMsgEl.textContent = "PDF du coupon assurance généré sur le modèle 2027.";
+          modalMsgEl.className = "status-msg ok";
+        }
+      } catch (err) {
+        console.error("Erreur génération PDF assurance :", err);
+        if (modalMsgEl) {
+          modalMsgEl.textContent = "Erreur PDF : " + err.message;
+          modalMsgEl.className = "status-msg err";
+        }
+      } finally {
+        btnPdf.disabled = false;
+      }
+    });
+  }
+
+  const btnSavePayment = document.getElementById("btnSavePaymentStatus");
 
   if (btnSavePayment) {
     btnSavePayment.addEventListener("click", async () => {
@@ -659,7 +1021,7 @@ if (btnCloseModalEl && detailModalEl) {
 }
 
 // ============================================================================
-// 6. EXPORT EXCEL (.XLSX)
+// 7. EXPORT EXCEL (.XLSX)
 // ============================================================================
 function ensureXlsxLoaded() {
   return new Promise((resolve, reject) => {
@@ -764,7 +1126,7 @@ async function handleExportXlsx() {
 }
 
 // ============================================================================
-// 7. ÉVÉNEMENTS & INITIALISATION
+// 8. ÉVÉNEMENTS & INITIALISATION
 // ============================================================================
 [searchInputEl, filterTypeEl, filterPaiementEl].forEach((el) => {
   if (!el) return;
@@ -781,3 +1143,4 @@ if (btnExportXlsxEl) {
 }
 
 loadInscriptions();
+```[cite: 2]
