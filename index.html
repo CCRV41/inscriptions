@@ -22,9 +22,9 @@
 
   <main class="container">
     <form id="inscriptionForm" class="form-page active" style="display:block;">
-      <!-- 1. Type d'inscription & Recherche renouvellement -->
+      <!-- 1. Type d'inscription & Recherche d'un adhérent déjà licencié -->
       <section class="form-section">
-        <h2>1. Type d'inscription (Saison 2027)</h2>
+        <h2>1. Type d'inscription & Recherche d'un dossier existant (Saison 2027)</h2>
         <div class="grid-2">
           <div>
             <label for="typeInscription">Type de dossier *</label>
@@ -34,15 +34,16 @@
             </select>
           </div>
           <div>
-            <label for="numLicence">N° de licence FFVélo (si renouvellement / déjà licencié)</label>
+            <label for="numLicence">N° de licence FFVélo (déjà licencié / renouvellement)</label>
             <input type="text" id="numLicence" name="numLicence" placeholder="Ex : 4100123" />
           </div>
         </div>
 
+        <!-- Bloc de recherche rapide (par N° de licence OU par Nom + Prénom) -->
         <div id="renewalLookupBox" class="info-box" style="margin-top:1rem; display:none;">
-          <strong>Retrouver un dossier existant pour un renouvellement</strong>
+          <strong>Importer la fiche d'un adhérent déjà licencié</strong>
           <p class="hint" style="margin:0.25rem 0 0.75rem;">
-            Recherchez soit par <strong>numéro de licence</strong>, soit par <strong>nom et prénom</strong> (la version la plus récente est retenue en cas de saisies multiples).
+            Retrouvez et chargez une fiche existante soit avec son <strong>numéro de licence</strong>, soit avec son <strong>nom et prénom</strong> (la version la plus récente est appliquée en cas de saisies multiples).
           </p>
           <div class="grid-3">
             <div>
@@ -59,18 +60,19 @@
             </div>
           </div>
           <div style="margin-top:0.75rem; display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
-            <button type="button" id="btnSearchDossier" class="btn btn-primary">Rechercher le dossier</button>
+            <button type="button" id="btnSearchDossier" class="btn btn-primary">Rechercher et importer la fiche</button>
             <button type="button" id="btnClearLookup" class="btn btn-outline">Effacer la recherche</button>
             <span id="lookupStatus" class="status-msg"></span>
           </div>
           <div id="lookupResultsList" style="margin-top:0.65rem; display:none;"></div>
           <div style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px dashed var(--border-strong); display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
-            <label for="importXlsxFile" style="margin:0; font-size:0.85rem;">Source Excel locale (optionnel) :</label>
+            <label for="importXlsxFile" style="margin:0; font-size:0.85rem;">Fichier Excel (optionnel) :</label>
             <input type="file" id="importXlsxFile" accept=".xlsx,.xls" style="min-height:auto; padding:0.35rem; font-size:0.85rem; max-width:300px;" />
             <span id="xlsxSourceStatus" class="hint" style="margin:0;">Fichier cible : Prise de licence 2027.xlsx</span>
           </div>
         </div>
 
+        <!-- Visible uniquement après qu'un dossier a été retrouvé via N° de licence ou Nom + Prénom -->
         <div id="validationSansModificationBox" class="checkbox-group" style="margin-top:0.9rem; display:none;">
           <label>
             <input type="checkbox" id="validationSansModification" name="validationSansModification" />
@@ -361,4 +363,41 @@
           <strong>Questionnaire santé adulte</strong>
           <div class="checkbox-group" style="margin-top:0.4rem;">
             <label>
-              <input type="checkbox" id="questionnaireSanteAdulte" name
+              <input type="checkbox" id="questionnaireSanteAdulte" name="questionnaireSanteAdulte" />
+              <span>J'atteste sur l'honneur avoir renseigné le questionnaire de santé adulte (strictement personnel, non remis) et pris note des recommandations</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-top:0.85rem;">
+          <div>
+            <label for="faitA">Fait à *</label>
+            <input type="text" id="faitA" name="faitA" value="Saint-Laurent-Nouan" required />
+          </div>
+          <div>
+            <label for="faitLe">Le *</label>
+            <input type="date" id="faitLe" name="faitLe" required />
+          </div>
+        </div>
+
+        <div style="margin-top:0.95rem;">
+          <label for="signaturePad">Signature (adhérent ou représentant légal) *</label>
+          <div class="info-box">
+            <canvas id="signaturePad" width="520" height="140" style="width:100%; max-width:520px; height:140px; touch-action:none; display:block; background:#fff; border:1px solid var(--border-strong); border-radius:8px;"></canvas>
+            <div style="margin-top:0.55rem;">
+              <button type="button" id="btnClearSignature" class="btn btn-outline">Effacer la signature</button>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:1.35rem; display:flex; gap:0.85rem; align-items:center; flex-wrap:wrap;">
+          <button type="submit" id="btnSubmitInscription" class="btn btn-primary">Valider l'inscription 2027</button>
+          <span id="formStatus" class="status-msg"></span>
+        </div>
+      </section>
+    </form>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
