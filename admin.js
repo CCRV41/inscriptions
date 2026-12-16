@@ -3,11 +3,8 @@ import {
   getFirestore,
   collection,
   getDocs,
-  doc,
   deleteDoc,
-  writeBatch,
-  query,
-  orderBy
+  doc
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
@@ -24,9 +21,7 @@ const firebaseConfig = {
 
 const COLLECTION_NAME = "inscriptions_2027";
 const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
-const TOMBSTONE_STORAGE_KEY = "ccrv41_deleted_ids_2027";
-const TEMPLATE_PDF_URL = "./declaration-licencie-2027.pdf";
-const PDFLIB_CDN_URL = "https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js";
+const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
 
 let db = null;
 try {
@@ -34,931 +29,465 @@ try {
     const app = initializeApp(firebaseConfig);
     db = getFirestore(app);
   }
-} catch (firebaseInitErr) {
-  console.error("Initialisation Firebase :", firebaseInitErr);
+} catch (err) {
+  console.error("Initialisation Firebase :", err);
 }
 
-let allDossiers = [];
-let selectedDocIds = new Set();
+// ============================================================================
+// 2. ÉTAT & RÉFÉRENCES DOM
+// ============================================================================
+let allInscriptions = [];
 
-const loginSection = document.getElementById("loginSection");
-const dashboardSection = document.getElementById("dashboardSection");
-const adminPassInput = document.getElementById("adminPass");
-const loginError = document.getElementById("loginError");
+const tbodyEl = document.querySelector("#inscriptionsTable tbody");
+const searchInputEl = document.getElementById("searchAdherent");
+const filterTypeEl = document.getElementById("filterType");
+const filterEfvEl = document.getElementById("filterEfv");
+const btnRefreshEl = document.getElementById("btnRefresh");
+const btnExportXlsxEl = document.getElementById("btnExportXlsx") || document.getElementById("btnExportCsv");
+const adminStatusEl = document.getElementById("adminStatus");
 
-function showDashboardView() {
-  if (loginSection) {
-    loginSection.classList.remove("active");
-    loginSection.style.display = "none";
-  }
-  if (dashboardSection) {
-    dashboardSection.classList.add("active");
-    dashboardSection.style.display = "block";
-  }
+const statTotalEl = document.getElementById("statTotal");
+const statEfvEl = document.getElementById("statEfv");
+const statRenouvellementEl = document.getElementById("statRenouvellement");
+const statMontantEl = document.getElementById("statMontant");
+
+const detailModalEl = document.getElementById("detailModal");
+const detailBodyEl = document.getElementById("detailModalBody");
+const btnCloseModalEl = document.getElementById("btnCloseModal");
+
+// ============================================================================
+// 3. UTILITAIRES DE FORMATAGE & EXTRACTION
+// ============================================================================
+function parseAmount(montantStr) {
+  if (!montantStr) return 0;
+  const cleaned = String(montantStr)
+    .replace(/[^\d,.-]/g, "")
+    .replace(",", ".");
+  const val = parseFloat(cleaned);
+  return Number.isNaN(val) ? 0 : val;
 }
 
-function showLoginView() {
-  if (dashboardSection) {
-    dashboardSection.classList.remove("active");
-    dashboardSection.style.display = "none";
+function formatDateDisplay(item) {
+  if (item.createdAt) {
+    if (typeof item.createdAt.toDate === "function") {
+      return item.createdAt.toDate().toLocaleDateString("fr-FR");
+    }
+    if (typeof item.createdAt.seconds === "number") {
+      return new Date(item.createdAt.seconds * 1000).toLocaleDateString("fr-FR");
+    }
+    const d = new Date(item.createdAt);
+    if (!Number.isNaN(d.getTime())) return d.toLocaleDateString("fr-FR");
   }
-  if (loginSection) {
-    loginSection.classList.add("active");
-    loginSection.style.display = "block";
+  if (item.faitLe) {
+    const d = new Date(item.faitLe);
+    if (!Number.isNaN(d.getTime())) return d.toLocaleDateString("fr-FR");
+    return item.faitLe;
   }
-  if (adminPassInput) {
-    adminPassInput.value = "";
-  }
+  return "—";
 }
 
-window.addEventListener("ccrv41:admin-unlocked", () => {
-  loadDossiers();
-});
-
-const btnLogout = document.getElementById("btnLogout");
-if (btnLogout) {
-  btnLogout.addEventListener("click", () => {
-    allDossiers = [];
-    selectedDocIds.clear();
-    if (loginError) loginError.textContent = "";
-    showLoginView();
-  });
+function hasPractice(item, keyword) {
+  const acts = Array.isArray(item.activites) ? item.activites : [];
+  const target = keyword.toLowerCase();
+  return acts.some((a) => String(a || "").toLowerCase().includes(target));
 }
 
-function getTombstoneIds() {
+function getPracticesSummary(item) {
+  const flags = [
+    hasPractice(item, "gravel") ? "Gravel" : null,
+    hasPractice(item, "cyclo") ? "Cyclo" : null,
+    hasPractice(item, "vtt") ? "VTT" : null,
+    hasPractice(item, "efv") ? "EFV (7+ ans)" : null
+  ].filter(Boolean);
+  return flags.length > 0 ? flags.join(" • ") : "Aucune";
+}
+
+function getHealthSummary(item) {
+  const parts = [];
+  if (item.estMineur) {
+    parts.push("Mineur : Autorisation parentale renseignée");
+    if (item.questionnaireSanteJeune) {
+      parts.push(
+        `Quest. jeune : ${item.questionnaireSanteJeune.resultat || "—"} (Attest. ${item.questionnaireSanteJeune.attestationHonneur || "—"})`
+      );
+    }
+  } else {
+    parts.push(
+      `Quest. adulte : ${item.questionnaireSanteAdulte ? "Coché (attesté)" : "Non coché"}`
+    );
+  }
+  if (item.validationSansModification) {
+    parts.push("Validation sans modif");
+  }
+  return parts.join(" | ");
+}
+
+function getEngagementsSummary(item) {
+  return [
+    `Assureur:${item.noticeAssureur || "—"}`,
+    `Honorab:${item.honorabilite || "—"}`,
+    `Image:${item.droitImage || "—"}`,
+    `Code/Statuts:${item.respectCodeStatuts || "—"}`,
+    `Règl:${item.respectReglement || "—"}`,
+    `Coord:${item.commCoordonnees || "—"}`
+  ].join(" • ");
+}
+
+// ============================================================================
+// 4. CHARGEMENT DES DOSSIERS
+// ============================================================================
+async function loadInscriptions() {
+  if (adminStatusEl) {
+    adminStatusEl.textContent = "Chargement des dossiers 2027...";
+    adminStatusEl.className = "status-msg";
+  }
+
   try {
-    const raw = JSON.parse(localStorage.getItem(TOMBSTONE_STORAGE_KEY) || "[]");
-    return new Set(Array.isArray(raw) ? raw : []);
-  } catch (_) {
-    return new Set();
-  }
-}
-
-function addTombstoneIds(ids) {
-  try {
-    const set = getTombstoneIds();
-    ids.forEach((id) => set.add(id));
-    localStorage.setItem(TOMBSTONE_STORAGE_KEY, JSON.stringify([...set]));
-  } catch (_) {}
-}
-
-function removeTombstoneIds(ids) {
-  try {
-    const set = getTombstoneIds();
-    ids.forEach((id) => set.delete(id));
-    localStorage.setItem(TOMBSTONE_STORAGE_KEY, JSON.stringify([...set]));
-  } catch (_) {}
-}
-
-function clearTombstones() {
-  try {
-    localStorage.removeItem(TOMBSTONE_STORAGE_KEY);
-  } catch (_) {}
-}
-
-async function loadDossiers() {
-  showDashboardView();
-  const tbody = document.getElementById("dossiersBody");
-  if (!tbody) return;
-  tbody.innerHTML = '<tr><td colspan="9">Chargement en cours...</td></tr>';
-
-  try {
-    const deletedSet = getTombstoneIds();
-    let loaded = [];
-
+    let items = [];
     if (db) {
-      let snap;
-      try {
-        const q = query(collection(db, COLLECTION_NAME), orderBy("createdAt", "desc"));
-        snap = await getDocs(q);
-      } catch (_) {
-        snap = await getDocs(collection(db, COLLECTION_NAME));
-      }
-
-      loaded = snap.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...docSnap.data()
-      }));
-
-      // Sécurité : si orderBy a filtré des documents sans createdAt, recharge la collection complète
-      if (loaded.length === 0) {
-        const allSnap = await getDocs(collection(db, COLLECTION_NAME));
-        loaded = allSnap.docs.map((docSnap) => ({
-          id: docSnap.id,
-          ...docSnap.data()
-        }));
-      }
-    } else {
-      loaded = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+      const snap = await getDocs(collection(db, COLLECTION_NAME));
+      items = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     }
 
-    allDossiers = loaded.filter((d) => !deletedSet.has(d.id));
-    allDossiers.sort((a, b) => getEntryTimestamp(b) - getEntryTimestamp(a));
+    try {
+      const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+      if (Array.isArray(localList)) {
+        const existingIds = new Set(items.map((x) => x.id));
+        localList.forEach((loc) => {
+          if (!existingIds.has(loc.id)) items.push(loc);
+        });
+      }
+    } catch (_) {}
 
-    const validIds = new Set(allDossiers.map((d) => d.id));
-    selectedDocIds = new Set([...selectedDocIds].filter((id) => validIds.has(id)));
+    items.sort((a, b) => {
+      const ta = a.createdAt?.seconds
+        ? a.createdAt.seconds * 1000
+        : new Date(a.createdAt || a.faitLe || 0).getTime() || 0;
+      const tb = b.createdAt?.seconds
+        ? b.createdAt.seconds * 1000
+        : new Date(b.createdAt || b.faitLe || 0).getTime() || 0;
+      return tb - ta;
+    });
 
-    renderTable();
+    allInscriptions = items;
+    updateStats(allInscriptions);
+    renderTable(getFilteredInscriptions());
+
+    if (adminStatusEl) {
+      adminStatusEl.textContent = `${allInscriptions.length} dossier(s) chargé(s).`;
+      adminStatusEl.className = "status-msg ok";
+    }
   } catch (err) {
-    console.error("Erreur chargement dossiers :", err);
-    tbody.innerHTML = `<tr><td colspan="9" style="color:#b91c1c;">Erreur de chargement Firestore : ${err.message}</td></tr>`;
-  }
-}
-
-function parsePrice(str) {
-  if (!str) return 0;
-  const cleaned = String(str).replace(/[^0-9,.-]/g, "").replace(",", ".");
-  return parseFloat(cleaned) || 0;
-}
-
-function formatDateFr(isoDate) {
-  if (!isoDate) return "";
-  const parts = String(isoDate).split("-");
-  if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  return isoDate;
-}
-
-function isYoungEfvDossier(d) {
-  const estMineur = Boolean(
-    d.estMineur ||
-      d.efvMineur ||
-      (d.formuleCotisation && String(d.formuleCotisation).toLowerCase().includes("efv")) ||
-      (Array.isArray(d.activites) && d.activites.some((a) => String(a).toLowerCase().includes("efv"))) ||
-      Boolean(d.ficheSanitaire || d.autorisationParentale || d.questionnaireSanteJeune || d.reglementEfvAccepte)
-  );
-  if (estMineur) return true;
-  if (d.dateNaissance) {
-    const birth = new Date(d.dateNaissance);
-    if (!Number.isNaN(birth.getTime())) {
-      const ref2027 = new Date("2027-01-01");
-      let age = ref2027.getFullYear() - birth.getFullYear();
-      const m = ref2027.getMonth() - birth.getMonth();
-      if (m < 0 || (m === 0 && ref2027.getDate() < birth.getDate())) age--;
-      if (age < 18) return true;
+    console.error("Erreur chargement inscriptions :", err);
+    if (adminStatusEl) {
+      adminStatusEl.textContent = "Erreur chargement : " + err.message;
+      adminStatusEl.className = "status-msg err";
     }
   }
-  return false;
 }
 
-// ============================================================================
-// GESTION DES DOUBLONS / TRIPLONS, DATE DE SAISIE ET RÉFÉRENCE LA PLUS RÉCENTE
-// ============================================================================
-function getPersonKey(d) {
-  const nom = (d.nom || "").trim().toUpperCase().replace(/\s+/g, " ");
-  const prenom = (d.prenom || "").trim().toUpperCase().replace(/\s+/g, " ");
-  const dob = (d.dateNaissance || "").trim();
-  const lic = (d.numLicence || "").trim().toUpperCase().replace(/\s+/g, "");
+function updateStats(list) {
+  if (statTotalEl) statTotalEl.textContent = String(list.length);
 
-  if (nom || prenom || dob || lic) {
-    return `${nom}|${prenom}|${dob}|${lic}`;
+  const efvCount = list.filter(
+    (x) => Boolean(x.efvMineur) || hasPractice(x, "efv")
+  ).length;
+  if (statEfvEl) statEfvEl.textContent = String(efvCount);
+
+  const renCount = list.filter((x) => x.typeInscription === "Renouvellement").length;
+  if (statRenouvellementEl) statRenouvellementEl.textContent = String(renCount);
+
+  const totalEur = list.reduce((acc, x) => acc + parseAmount(x.montantTotal), 0);
+  if (statMontantEl) {
+    statMontantEl.textContent = totalEur.toFixed(2).replace(".", ",") + " €";
   }
-  const mail = (d.email || "").trim().toLowerCase();
-  return mail || d.id;
 }
 
-function getEntryTimestamp(d) {
-  if (d.createdAt) {
-    if (typeof d.createdAt.toDate === "function") {
-      return d.createdAt.toDate().getTime();
+function getFilteredInscriptions() {
+  const q = (searchInputEl?.value || "").trim().toLowerCase();
+  const typeFilter = filterTypeEl?.value || "ALL";
+  const efvFilter = filterEfvEl?.value || "ALL";
+
+  return allInscriptions.filter((item) => {
+    if (typeFilter !== "ALL" && item.typeInscription !== typeFilter) return false;
+
+    const isEfv = Boolean(item.efvMineur) || hasPractice(item, "efv");
+    if (efvFilter === "EFV" && !isEfv) return false;
+    if (efvFilter === "NON_EFV" && isEfv) return false;
+
+    if (q) {
+      const hay = [
+        item.nom,
+        item.prenom,
+        item.email,
+        item.telephone,
+        item.numLicence,
+        item.ville,
+        item.formuleCotisation,
+        getPracticesSummary(item)
+      ]
+        .join(" ")
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
     }
-    if (typeof d.createdAt.seconds === "number") {
-      return d.createdAt.seconds * 1000;
-    }
-    const t = new Date(d.createdAt).getTime();
-    if (!Number.isNaN(t)) return t;
-  }
-  if (d.dateSignature) {
-    const t = new Date(d.dateSignature).getTime();
-    if (!Number.isNaN(t)) return t;
-  }
-  if (d.faitLe) {
-    const t = new Date(d.faitLe).getTime();
-    if (!Number.isNaN(t)) return t;
-  }
-  return 0;
-}
 
-function formatSaisieDateTime(d) {
-  const ts = getEntryTimestamp(d);
-  if (ts > 0) {
-    const dt = new Date(ts);
-    const datePart = dt.toLocaleDateString("fr-FR");
-    const timePart = dt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-    return `${datePart} à ${timePart}`;
-  }
-  return formatDateFr(d.faitLe) || "Date non horodatée";
-}
-
-function getOccurrenceLabel(count) {
-  if (count <= 1) return "";
-  if (count === 2) return "Doublon (x2)";
-  if (count === 3) return "Triplon (x3)";
-  return `Multi-saisie (x${count})`;
-}
-
-function enrichDossiersWithDuplicates(list) {
-  const groups = new Map();
-
-  list.forEach((d) => {
-    const key = getPersonKey(d);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(d);
-  });
-
-  const latestByKey = new Map();
-  const countByKey = new Map();
-
-  groups.forEach((items, key) => {
-    countByKey.set(key, items.length);
-    const sorted = [...items].sort((a, b) => getEntryTimestamp(b) - getEntryTimestamp(a));
-    latestByKey.set(key, sorted[0]?.id);
-  });
-
-  return list.map((d) => {
-    const key = getPersonKey(d);
-    const totalSamePerson = countByKey.get(key) || 1;
-    const isDuplicateGroup = totalSamePerson > 1;
-    const isLatestReference = latestByKey.get(key) === d.id;
-
-    return {
-      ...d,
-      _personKey: key,
-      _duplicateCount: totalSamePerson,
-      _isDuplicateGroup: isDuplicateGroup,
-      _isLatestReference: isLatestReference,
-      _saisieLabel: formatSaisieDateTime(d),
-      _isYoungEfv: isYoungEfvDossier(d)
-    };
-  });
-}
-
-function getEnrichedFilteredDossiers() {
-  const enrichedAll = enrichDossiersWithDuplicates(allDossiers);
-  const enrichedMap = new Map(enrichedAll.map((item) => [item.id, item]));
-  return getFilteredDossiers().map((d) => enrichedMap.get(d.id) || d);
-}
-
-function getFilteredDossiers() {
-  const qText = (document.getElementById("filterSearch")?.value || "").toLowerCase().trim();
-  const fType = document.getElementById("filterType")?.value || "";
-  const fPay = document.getElementById("filterPaiement")?.value || "";
-
-  return allDossiers.filter((d) => {
-    if (fType && d.typeInscription !== fType) return false;
-    if (fPay && d.modePaiement !== fPay) return false;
-    if (qText) {
-      const hay = `${d.nom || ""} ${d.prenom || ""} ${d.numLicence || ""} ${d.email || ""}`.toLowerCase();
-      if (!hay.includes(qText)) return false;
-    }
     return true;
   });
 }
 
-function updateBulkControls(visibleList) {
-  const count = selectedDocIds.size;
-  const countLabel = document.getElementById("selectedCountLabel");
-  const deleteSelectedBtn = document.getElementById("btnDeleteSelected");
-  const selectAllEl = document.getElementById("selectAllRows");
+// ============================================================================
+// 5. AFFICHAGE TABLEAU & DÉTAIL MODALE
+// ============================================================================
+function renderTable(rows) {
+  if (!tbodyEl) return;
 
-  if (countLabel) countLabel.textContent = `${count} ligne(s) sélectionnée(s)`;
-  if (deleteSelectedBtn) deleteSelectedBtn.disabled = count === 0;
-
-  if (!selectAllEl) return;
-  if (!visibleList || visibleList.length === 0) {
-    selectAllEl.checked = false;
-    selectAllEl.indeterminate = false;
+  if (!rows || rows.length === 0) {
+    tbodyEl.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:1.25rem;">Aucun dossier trouvé.</td></tr>`;
     return;
   }
 
-  const visibleSelected = visibleList.filter((d) => selectedDocIds.has(d.id)).length;
-  selectAllEl.checked = visibleSelected === visibleList.length;
-  selectAllEl.indeterminate = visibleSelected > 0 && visibleSelected < visibleList.length;
-}
-
-function renderTable() {
-  const list = getEnrichedFilteredDossiers();
-  const tbody = document.getElementById("dossiersBody");
-  if (!tbody) return;
-
-  const statCount = document.getElementById("statCount");
-  const statRenewals = document.getElementById("statRenewals");
-  const statTotal = document.getElementById("statTotal");
-
-  if (statCount) statCount.textContent = list.length;
-  if (statRenewals) {
-    statRenewals.textContent = list.filter((d) => d.typeInscription === "Renouvellement").length;
-  }
-  if (statTotal) {
-    const sum = list.reduce((acc, d) => acc + parsePrice(d.montantTotal), 0);
-    statTotal.textContent = sum.toFixed(2).replace(".", ",") + " €";
-  }
-
-  if (list.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9">Aucune inscription trouvée.</td></tr>';
-    updateBulkControls([]);
-    return;
-  }
-
-  tbody.innerHTML = list
-    .map((d, idx) => {
-      const acts = Array.isArray(d.activites) ? d.activites.join(", ") : "";
-      const sigImg = d.signatureDataUrl
-        ? `<img src="${d.signatureDataUrl}" alt="Signature" class="sig-thumb" />`
-        : "—";
-      const checkedAttr = selectedDocIds.has(d.id) ? "checked" : "";
-
-      const efvBadge = d._isYoungEfv
-        ? `<br/><span style="display:inline-block; margin-top:4px; background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">EFV Jeune</span>`
-        : "";
-
-      const occText = getOccurrenceLabel(d._duplicateCount);
-      const duplicateBadge = d._isDuplicateGroup
-        ? d._isLatestReference
-          ? `<br/><span style="display:inline-block; margin-top:4px; background:#dcfce7; color:#166534; border:1px solid #86efac; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">Référence récente • ${occText}</span>`
-          : `<br/><span style="display:inline-block; margin-top:4px; background:#fef3c7; color:#92400e; border:1px solid #fcd34d; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:700;">${occText}</span>`
-        : "";
-
-      const saisieCell = d._isDuplicateGroup
-        ? `<strong>${d._saisieLabel}</strong>${duplicateBadge}`
-        : `<small>${d._saisieLabel}</small>`;
-
-      const rowStyle =
-        d._isDuplicateGroup && d._isLatestReference ? 'style="background:#f0fdf4;"' : "";
+  tbodyEl.innerHTML = rows
+    .map((item) => {
+      const statutAge = item.estMineur ? "Mineur" : "Adulte / Non-mineur";
+      const formuleCourt = `${item.formuleCotisation || "—"} (${item.formuleBraquet || "PB"}${
+        item.abonnementRevue ? " + Revue 35€" : ""
+      })`;
 
       return `
-        <tr ${rowStyle}>
-          <td style="text-align:center;">
-            <input type="checkbox" class="row-select" data-doc-id="${d.id}" ${checkedAttr} />
-          </td>
-          <td>
-            <strong>${(d.nom || "").toUpperCase()} ${d.prenom || ""}</strong>${efvBadge}<br/>
-            <small>Né(e) le : ${formatDateFr(d.dateNaissance) || "—"}</small>
-          </td>
-          <td>
-            Licence : <strong>${d.numLicence || "Nouveau"}</strong><br/>
-            <small>${d.email || ""} • ${d.telephone || ""}</small>
-          </td>
-          <td>
-            ${d.typeInscription || "—"}
-            ${d.validationSansModification ? "<br/><small>✓ Sans modif.</small>" : ""}
-          </td>
-          <td>
-            <small>Activités : ${acts || "—"}</small><br/>
-            <small>Formule : ${d.formuleCotisation || "—"} (${d.formuleBraquet || ""})</small>
-          </td>
-          <td>
-            <strong>${d.montantTotal || "0,00 €"}</strong><br/>
-            <small>${d.modePaiement || "—"}</small>
-          </td>
-          <td>${saisieCell}</td>
-          <td>${sigImg}</td>
-          <td>
-            <div class="action-group">
-              <button type="button" class="btn-pdf" data-pdf-idx="${idx}">
-                PDF Assurance
-              </button>
-              <button type="button" class="btn-delete" data-del-id="${d.id}">
-                Supprimer
-              </button>
-            </div>
+        <tr>
+          <td>${formatDateDisplay(item)}</td>
+          <td>${item.typeInscription || "Nouvelle adhésion"}</td>
+          <td>${item.numLicence || "—"}</td>
+          <td><strong>${(item.nom || "").toUpperCase()}</strong> ${item.prenom || ""}<br/><small class="hint">${item.email || ""}</small></td>
+          <td>${statutAge}<br/><small class="hint">${item.dateNaissance || "—"}</small></td>
+          <td>${getPracticesSummary(item)}</td>
+          <td>${formuleCourt}</td>
+          <td><strong>${item.montantTotal || "0,00 €"}</strong><br/><small class="hint">${item.modePaiement || ""}</small></td>
+          <td><small>${getHealthSummary(item)}</small></td>
+          <td><small>${getEngagementsSummary(item)}</small></td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-outline btn-detail" data-id="${item.id}" style="padding:0.25rem 0.55rem; min-height:32px; font-size:0.8rem;">Voir</button>
+            <button type="button" class="btn btn-outline btn-delete" data-id="${item.id}" style="padding:0.25rem 0.55rem; min-height:32px; font-size:0.8rem; color:#b91c1c; border-color:#fca5a5;">Suppr.</button>
           </td>
         </tr>
       `;
     })
     .join("");
 
-  tbody.querySelectorAll(".row-select").forEach((cb) => {
-    cb.addEventListener("change", () => {
-      const docId = cb.dataset.docId;
-      if (cb.checked) selectedDocIds.add(docId);
-      else selectedDocIds.delete(docId);
-      updateBulkControls(list);
-    });
-  });
-
-  tbody.querySelectorAll("[data-pdf-idx]").forEach((btn) => {
+  tbodyEl.querySelectorAll(".btn-detail").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const dossier = list[Number(btn.dataset.pdfIdx)];
-      if (dossier) generateInsurancePdf(dossier);
+      const found = allInscriptions.find((x) => x.id === btn.dataset.id);
+      if (found) openDetailModal(found);
     });
   });
 
-  tbody.querySelectorAll("[data-del-id]").forEach((btn) => {
+  tbodyEl.querySelectorAll(".btn-delete").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const docId = btn.dataset.delId;
-      const target = allDossiers.find((item) => item.id === docId);
-      const label = target
-        ? `${(target.nom || "").toUpperCase()} ${target.prenom || ""}`.trim()
-        : docId;
+      const id = btn.dataset.id;
+      const found = allInscriptions.find((x) => x.id === id);
+      const label = found ? `${found.nom || ""} ${found.prenom || ""}`.trim() : id;
+      if (!confirm(`Supprimer le dossier de ${label} ?`)) return;
 
-      if (!confirm(`Supprimer définitivement cette ligne d'inscription (${label}) ?`)) return;
-
-      btn.disabled = true;
-      await deleteDossiersByIds([docId]);
+      try {
+        if (db && !String(id).startsWith("local_")) {
+          await deleteDoc(doc(db, COLLECTION_NAME, id));
+        }
+        const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+        if (Array.isArray(localList)) {
+          const nextLocal = localList.filter((x) => x.id !== id);
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(nextLocal));
+        }
+        allInscriptions = allInscriptions.filter((x) => x.id !== id);
+        updateStats(allInscriptions);
+        renderTable(getFilteredInscriptions());
+      } catch (err) {
+        alert("Erreur suppression : " + err.message);
+      }
     });
   });
-
-  updateBulkControls(list);
 }
 
-const selectAllRowsEl = document.getElementById("selectAllRows");
-if (selectAllRowsEl) {
-  selectAllRowsEl.addEventListener("change", (e) => {
-    const visibleList = getFilteredDossiers();
-    if (e.target.checked) {
-      visibleList.forEach((d) => selectedDocIds.add(d.id));
-    } else {
-      visibleList.forEach((d) => selectedDocIds.delete(d.id));
+function openDetailModal(item) {
+  if (!detailModalEl || !detailBodyEl) return;
+
+  const authBlock = item.autorisationParentale
+    ? `
+      <h3>Autorisation parentale pour les mineurs</h3>
+      <ul>
+        <li>Activités encadrées (jamais seul) : <strong>${item.autorisationParentale.activitesEncadrees || "—"}</strong></li>
+        <li>Soins d'urgence / hospitalisation (PSC1 ou SST) : <strong>${item.autorisationParentale.soinsUrgence || "—"}</strong></li>
+        <li>Trajet autonome point RDV : <strong>${item.autorisationParentale.trajetAutonome || "—"}</strong></li>
+        <li>Trajets véhicule encadrant EFV : <strong>${item.autorisationParentale.vehiculeEncadrant || "—"}</strong></li>
+        <li>Déclaration honneur / santé / règlements : <strong>${item.autorisationParentale.honneurSanteReglements || "—"}</strong></li>
+      </ul>
+    `
+    : `<p class="hint">Non-mineur : autorisation parentale mineur non applicable.</p>`;
+
+  const healthBlock = item.estMineur
+    ? item.questionnaireSanteJeune
+      ? `
+        <h3>Questionnaire santé jeune (EFV — Mineur)</h3>
+        <p>Résultat : <strong>${item.questionnaireSanteJeune.resultat || "—"}</strong> • Attestation sur l'honneur : <strong>${item.questionnaireSanteJeune.attestationHonneur || "—"}</strong></p>
+      `
+      : `<p class="hint">Mineur sans pratique EFV sélectionnée : questionnaire santé jeune non requis.</p>`
+    : `
+      <h3>Questionnaire santé adulte</h3>
+      <p>Case cochée : <strong>${item.questionnaireSanteAdulte ? "OUI" : "NON"}</strong></p>
+    `;
+
+  const sigHtml = item.signatureDataUrl
+    ? `<div style="margin-top:0.75rem;"><strong>Signature :</strong><br/><img src="${item.signatureDataUrl}" alt="Signature" style="max-width:340px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; margin-top:0.25rem;" /></div>`
+    : "";
+
+  detailBodyEl.innerHTML = `
+    <h2>${(item.nom || "").toUpperCase()} ${item.prenom || ""}</h2>
+    <p><strong>Type :</strong> ${item.typeInscription || "—"} • <strong>N° Licence :</strong> ${item.numLicence || "—"} • <strong>Validation sans modif :</strong> ${item.validationSansModification ? "OUI" : "NON"}</p>
+    <p><strong>Naissance :</strong> ${item.dateNaissance || "—"} (${item.estMineur ? "Mineur" : "Non-mineur"}) • <strong>Tél :</strong> ${item.telephone || "—"} • <strong>Email :</strong> ${item.email || "—"}</p>
+    <p><strong>Adresse :</strong> ${item.adresse || "—"}, ${item.codePostal || ""} ${item.ville || ""}</p>
+    <p><strong>Pratiques :</strong> ${getPracticesSummary(item)}</p>
+    <p><strong>Formule :</strong> ${item.formuleCotisation || "—"} • <strong>Braquet :</strong> ${item.formuleBraquet || "—"} • <strong>Revue fédérale :</strong> ${item.abonnementRevue ? "OUI (+35,00 €)" : "NON"} • <strong>Total :</strong> <strong>${item.montantTotal || "0,00 €"}</strong> • <strong>Paiement :</strong> ${item.modePaiement || "—"}</p>
+    ${
+      item.rep1Nom || item.rep1Prenom
+        ? `<p><strong>Représentant légal :</strong> ${item.rep1Nom || ""} ${item.rep1Prenom || ""} (${item.rep1DateNaissance || "—"})</p>`
+        : ""
     }
-    renderTable();
+    ${authBlock}
+    ${healthBlock}
+    <h3>Déclarations & Engagements</h3>
+    <ul>
+      <li>Notice assureur : <strong>${item.noticeAssureur || "—"}</strong></li>
+      <li>Honorabilité : <strong>${item.honorabilite || "—"}</strong></li>
+      <li>Droit à l'image : <strong>${item.droitImage || "—"}</strong></li>
+      <li>Respect Code de la route / statuts / règlements : <strong>${item.respectCodeStatuts || "—"}</strong></li>
+      <li>Respect règlement intérieur : <strong>${item.respectReglement || "—"}</strong></li>
+      <li>Communication coordonnées : <strong>${item.commCoordonnees || "—"}</strong></li>
+    </ul>
+    <p><strong>Fait à :</strong> ${item.faitA || "—"} <strong>le :</strong> ${item.faitLe || "—"}</p>
+    ${sigHtml}
+  `;
+
+  detailModalEl.style.display = "flex";
+}
+
+if (btnCloseModalEl && detailModalEl) {
+  btnCloseModalEl.addEventListener("click", () => {
+    detailModalEl.style.display = "none";
   });
-}
-
-const btnDeleteSelectedEl = document.getElementById("btnDeleteSelected");
-if (btnDeleteSelectedEl) {
-  btnDeleteSelectedEl.addEventListener("click", async () => {
-    const idsToDelete = [...selectedDocIds];
-    if (idsToDelete.length === 0) return;
-
-    if (!confirm(`Supprimer définitivement ${idsToDelete.length} ligne(s) sélectionnée(s) ?`)) {
-      return;
-    }
-
-    btnDeleteSelectedEl.disabled = true;
-    await deleteDossiersByIds(idsToDelete);
+  detailModalEl.addEventListener("click", (e) => {
+    if (e.target === detailModalEl) detailModalEl.style.display = "none";
   });
-}
-
-const btnResetInscriptionsEl = document.getElementById("btnResetInscriptions");
-if (btnResetInscriptionsEl) {
-  btnResetInscriptionsEl.addEventListener("click", async () => {
-    if (
-      !confirm(
-        "Attention : vous allez supprimer toutes les inscriptions saisies (et leurs signatures) pour repartir à 0. Votre base importée reste intacte. Confirmer ?"
-      )
-    ) {
-      return;
-    }
-    if (
-      !confirm(
-        "Deuxième confirmation : cette action supprime définitivement toutes les inscriptions enregistrées. Continuer ?"
-      )
-    ) {
-      return;
-    }
-
-    btnResetInscriptionsEl.disabled = true;
-    try {
-      if (db) {
-        const snap = await getDocs(collection(db, COLLECTION_NAME));
-        const docs = snap.docs;
-        for (let i = 0; i < docs.length; i += 400) {
-          const batch = writeBatch(db);
-          docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref));
-          await batch.commit();
-        }
-      }
-      try {
-        localStorage.removeItem(LOCAL_STORAGE_KEY);
-      } catch (_) {}
-      clearTombstones();
-      allDossiers = [];
-      selectedDocIds.clear();
-      renderTable();
-      alert("Toutes les inscriptions saisies ont été supprimées. Vous pouvez repartir à 0.");
-    } catch (err) {
-      console.error("Erreur purge inscriptions :", err);
-      alert("Erreur lors de la suppression : " + err.message);
-      await loadDossiers();
-    } finally {
-      btnResetInscriptionsEl.disabled = false;
-    }
-  });
-}
-
-async function deleteDossiersByIds(ids) {
-  const cleanIds = ids.filter(Boolean);
-  if (cleanIds.length === 0) return;
-
-  try {
-    addTombstoneIds(cleanIds);
-
-    if (db) {
-      if (cleanIds.length === 1) {
-        await deleteDoc(doc(db, COLLECTION_NAME, cleanIds[0]));
-      } else {
-        const batch = writeBatch(db);
-        cleanIds.forEach((id) => {
-          batch.delete(doc(db, COLLECTION_NAME, id));
-        });
-        await batch.commit();
-      }
-    }
-
-    try {
-      const idSet = new Set(cleanIds);
-      const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
-      if (Array.isArray(localList)) {
-        const remainingLocal = localList.filter((d) => !idSet.has(d.id));
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(remainingLocal));
-      }
-    } catch (_) {}
-
-    cleanIds.forEach((id) => selectedDocIds.delete(id));
-    allDossiers = allDossiers.filter((d) => !cleanIds.includes(d.id));
-    renderTable();
-  } catch (err) {
-    console.error("Erreur suppression définitive :", err);
-    removeTombstoneIds(cleanIds);
-    alert("Erreur lors de la suppression définitive : " + err.message);
-    await loadDossiers();
-  }
 }
 
 // ============================================================================
-// GÉNÉRATION DU PDF SUR LE MODÈLE OFFICIEL VIA PDF-LIB (CHARGEMENT À LA DEMANDE)
+// 6. EXPORT EXCEL (.XLSX)
 // ============================================================================
-function ensurePdfLibLoaded() {
+function ensureXlsxLoaded() {
   return new Promise((resolve, reject) => {
-    if (window.PDFLib) {
-      resolve(window.PDFLib);
+    if (window.XLSX) {
+      resolve(window.XLSX);
       return;
     }
-    const existing = document.querySelector('script[data-pdflib-loader="1"]');
+    const existing = document.querySelector('script[data-xlsx-loader="1"]');
     if (existing) {
-      existing.addEventListener("load", () => resolve(window.PDFLib));
-      existing.addEventListener("error", () => reject(new Error("Impossible de charger pdf-lib.")));
+      existing.addEventListener("load", () => resolve(window.XLSX));
+      existing.addEventListener("error", () => reject(new Error("Impossible de charger SheetJS.")));
       return;
     }
     const script = document.createElement("script");
-    script.src = PDFLIB_CDN_URL;
+    script.src = XLSX_CDN_URL;
     script.async = true;
-    script.dataset.pdflibLoader = "1";
-    script.onload = () => {
-      if (window.PDFLib) resolve(window.PDFLib);
-      else reject(new Error("pdf-lib indisponible après chargement."));
-    };
-    script.onerror = () => reject(new Error("Échec du téléchargement de pdf-lib."));
+    script.dataset.xlsxLoader = "1";
+    script.onload = () => resolve(window.XLSX);
+    script.onerror = () => reject(new Error("Échec du chargement de SheetJS."));
     document.head.appendChild(script);
   });
 }
 
-function splitDateParts(isoOrFrDate) {
-  if (!isoOrFrDate) return { day: "", month: "", year: "" };
-  const raw = String(isoOrFrDate).trim();
-
-  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (isoMatch) {
-    return { year: isoMatch[1], month: isoMatch[2], day: isoMatch[3] };
-  }
-
-  const frMatch = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
-  if (frMatch) {
-    return { day: frMatch[1], month: frMatch[2], year: frMatch[3] };
-  }
-
-  const dateObj =
-    typeof raw === "object" && typeof isoOrFrDate?.toDate === "function"
-      ? isoOrFrDate.toDate()
-      : new Date(raw);
-
-  if (!Number.isNaN(dateObj.getTime())) {
-    return {
-      day: String(dateObj.getDate()).padStart(2, "0"),
-      month: String(dateObj.getMonth() + 1).padStart(2, "0"),
-      year: String(dateObj.getFullYear())
-    };
-  }
-
-  return { day: "", month: "", year: "" };
+function buildExportRows(rows) {
+  return rows.map((item) => ({
+    Date_Inscription: formatDateDisplay(item),
+    Type_Dossier: item.typeInscription || "Nouvelle adhésion",
+    Validation_Sans_Modif: item.validationSansModification ? "OUI" : "NON",
+    Num_Licence: item.numLicence || "",
+    Nom: item.nom || "",
+    Prenom: item.prenom || "",
+    Date_Naissance: item.dateNaissance || "",
+    Est_Mineur: item.estMineur ? "OUI" : "NON",
+    Email: item.email || "",
+    Telephone: item.telephone || "",
+    Adresse: item.adresse || "",
+    Code_Postal: item.codePostal || "",
+    Ville: item.ville || "",
+    Pratique_Gravel: hasPractice(item, "gravel") ? "OUI" : "NON",
+    Pratique_Cyclo: hasPractice(item, "cyclo") ? "OUI" : "NON",
+    Pratique_VTT: hasPractice(item, "vtt") ? "OUI" : "NON",
+    Pratique_EFV_7_ans_et_plus: hasPractice(item, "efv") ? "OUI" : "NON",
+    Formule_Cotisation: item.formuleCotisation || "",
+    Formule_Braquet: item.formuleBraquet || "",
+    Abonnement_Revue_35E: item.abonnementRevue ? "OUI" : "NON",
+    Montant_Total: item.montantTotal || "",
+    Mode_Paiement: item.modePaiement || "",
+    Representant_Nom: item.rep1Nom || "",
+    Representant_Prenom: item.rep1Prenom || "",
+    Representant_Date_Naissance: item.rep1DateNaissance || "",
+    Auth_Parentale_Activites: item.autorisationParentale?.activitesEncadrees || "",
+    Auth_Parentale_Soins_Urgence: item.autorisationParentale?.soinsUrgence || "",
+    Auth_Parentale_Trajet_Autonome: item.autorisationParentale?.trajetAutonome || "",
+    Auth_Parentale_Vehicule_Encadrant: item.autorisationParentale?.vehiculeEncadrant || "",
+    Auth_Parentale_Honneur_Sante: item.autorisationParentale?.honneurSanteReglements || "",
+    Questionnaire_Sante_Jeune: item.questionnaireSanteJeune?.resultat || "",
+    Attestation_Honneur_Jeune: item.questionnaireSanteJeune?.attestationHonneur || "",
+    Questionnaire_Sante_Adulte: item.estMineur
+      ? ""
+      : item.questionnaireSanteAdulte
+        ? "OUI"
+        : "NON",
+    Notice_Assureur: item.noticeAssureur || "",
+    Honorabilite: item.honorabilite || "",
+    Droit_Image: item.droitImage || "",
+    Respect_Code_Statuts: item.respectCodeStatuts || "",
+    Respect_Reglement: item.respectReglement || "",
+    Comm_Coordonnees: item.commCoordonnees || "",
+    Fait_A: item.faitA || "",
+    Fait_Le: item.faitLe || ""
+  }));
 }
 
-function drawDateInSlashes(page, dateValue, xDay, xMonth, xYear, y, font, color) {
-  const { day, month, year } = splitDateParts(dateValue);
-  const opts = { size: 9, font, color };
-  if (day) page.drawText(day, { x: xDay, y, ...opts });
-  if (month) page.drawText(month, { x: xMonth, y, ...opts });
-  if (year) page.drawText(year, { x: xYear, y, ...opts });
-}
+async function handleExportXlsx() {
+  const rowsToExport = getFilteredInscriptions();
+  if (!rowsToExport || rowsToExport.length === 0) {
+    alert("Aucune donnée à exporter.");
+    return;
+  }
 
-function drawPdfMark(page, x, y, checked) {
-  if (!checked) return;
-  page.drawLine({
-    start: { x: x + 1, y: y + 1 },
-    end: { x: x + 6.5, y: y + 6.5 },
-    thickness: 1.35
-  });
-  page.drawLine({
-    start: { x: x + 6.5, y: y + 1 },
-    end: { x: x + 1, y: y + 6.5 },
-    thickness: 1.35
-  });
-}
-
-async function generateInsurancePdf(d) {
   try {
-    const PDFLib = await ensurePdfLibLoaded();
-    const response = await fetch(TEMPLATE_PDF_URL, { cache: "no-store" });
-    if (!response.ok) {
-      throw new Error(
-        `Impossible de charger le modèle PDF (${TEMPLATE_PDF_URL}, statut ${response.status}). Vérifiez qu'il est bien déposé à la racine du site.`
-      );
-    }
-
-    const existingPdfBytes = await response.arrayBuffer();
-    const { PDFDocument, StandardFonts, rgb } = PDFLib;
-    const pdfDoc = await PDFDocument.load(existingPdfBytes);
-    const pages = pdfDoc.getPages();
-    const page = pages[pages.length - 1];
-
-    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const textColor = rgb(0.08, 0.12, 0.22);
-
-    const fullName = `${(d.nom || "").toUpperCase()} ${d.prenom || ""}`.trim();
-
-    if (fullName) {
-      page.drawText(fullName, { x: 118, y: 506, size: 9.5, font: fontBold, color: textColor });
-    }
-
-    drawDateInSlashes(page, d.dateNaissance, 82, 106, 130, 487.5, fontBold, textColor);
-
-    const hasRep = Boolean((d.rep1Nom || "").trim() || (d.rep1Prenom || "").trim());
-    const repFullName = hasRep ? `${(d.rep1Nom || "").toUpperCase()} ${d.rep1Prenom || ""}`.trim() : "";
-
-    if (repFullName) {
-      page.drawText(repFullName, { x: 210, y: 458, size: 9.5, font: fontBold, color: textColor });
-    }
-
-    if (hasRep && d.rep1DateNaissance) {
-      drawDateInSlashes(page, d.rep1DateNaissance, 82, 106, 130, 439.5, fontBold, textColor);
-    }
-
-    page.drawText("CCRV41", { x: 242, y: 417.5, size: 9.5, font: fontBold, color: textColor });
-
-    drawPdfMark(page, 35.5, 382.5, true);
-    drawPdfMark(page, 35.5, 356.5, true);
-
-    const braquet = (d.formuleBraquet || "").toUpperCase();
-    drawPdfMark(page, 36.5, 318.5, Boolean(braquet));
-    drawPdfMark(page, 162, 318.5, braquet === "MB");
-    drawPdfMark(page, 219, 318.5, braquet === "PB");
-    drawPdfMark(page, 276, 318.5, braquet === "GB");
-
-    const opts = Array.isArray(d.optionsAssurance) ? d.optionsAssurance : [];
-    const hasIJ = opts.some((o) => o.includes("Indemnite Journaliere") || o.includes("Indemnité Journalière"));
-    const hasDeces = opts.some((o) => o.includes("Complement Deces") || o.includes("Complément Décès"));
-    const hasAucune = opts.some((o) => o.includes("Aucune")) || (!hasIJ && !hasDeces);
-
-    drawPdfMark(page, 36.5, 289.5, hasIJ);
-    drawPdfMark(page, 174, 289.5, hasDeces);
-    drawPdfMark(page, 303.5, 289.5, hasAucune);
-
-    page.drawText(d.faitA || "Saint-Laurent-Nouan", {
-      x: 66,
-      y: 261,
-      size: 9,
-      font: fontBold,
-      color: textColor
-    });
-
-    const dateSignatureSource =
-      d.faitLe || d.dateSignature || d.createdAt || new Date().toISOString().slice(0, 10);
-    const { day: sDay, month: sMonth, year: sYear } = splitDateParts(dateSignatureSource);
-    const dateSignatureText =
-      sDay && sMonth && sYear ? `${sDay}/${sMonth}/${sYear}` : formatDateFr(dateSignatureSource);
-
-    page.drawText(dateSignatureText, {
-      x: 248,
-      y: 261,
-      size: 9,
-      font: fontBold,
-      color: textColor
-    });
-
-    if (d.signatureDataUrl && d.signatureDataUrl.startsWith("data:image")) {
-      try {
-        const isJpeg =
-          d.signatureDataUrl.startsWith("data:image/jpeg") ||
-          d.signatureDataUrl.startsWith("data:image/jpg");
-        const sigImage = isJpeg
-          ? await pdfDoc.embedJpg(d.signatureDataUrl)
-          : await pdfDoc.embedPng(d.signatureDataUrl);
-
-        page.drawImage(sigImage, {
-          x: 60,
-          y: 205,
-          width: 145,
-          height: 32
-        });
-      } catch (sigErr) {
-        console.warn("Impossible d'insérer la signature dans le PDF :", sigErr);
-      }
-    }
-
-    const pdfBytes = await pdfDoc.save();
-    const blob = new Blob([pdfBytes], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const safeNom = (d.nom || "ADHERENT").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    const safePrenom = (d.prenom || "").toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    a.href = url;
-    a.download = `Declaration_Assurance_2027_${safeNom}_${safePrenom}.pdf`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const XLSX = await ensureXlsxLoaded();
+    const sheetData = buildExportRows(rowsToExport);
+    const worksheet = XLSX.utils.json_to_sheet(sheetData);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Inscriptions_2027");
+    XLSX.writeFile(workbook, "CCRV41_Inscriptions_2027.xlsx");
   } catch (err) {
-    console.error("Erreur génération PDF :", err);
-    alert("Erreur lors de la génération du PDF : " + err.message);
+    console.error("Erreur export Excel :", err);
+    alert("Erreur lors de l'export Excel : " + err.message);
   }
 }
 
-["filterSearch", "filterType", "filterPaiement"].forEach((id) => {
-  const el = document.getElementById(id);
-  if (el) {
-    el.addEventListener("input", renderTable);
-    el.addEventListener("change", renderTable);
-  }
+// ============================================================================
+// 7. ÉVÉNEMENTS & INITIALISATION
+// ============================================================================
+[searchInputEl, filterTypeEl, filterEfvEl].forEach((el) => {
+  if (!el) return;
+  el.addEventListener("input", () => renderTable(getFilteredInscriptions()));
+  el.addEventListener("change", () => renderTable(getFilteredInscriptions()));
 });
 
-// ============================================================================
-// EXPORT COMPLET EXCEL (.XLS) & CSV (INCLUANT DONNÉES EFV JEUNES)
-// ============================================================================
-function buildFullExportHeaders() {
-  return [
-    "ID Dossier",
-    "Date et heure de saisie",
-    "Statut doublon / référence",
-    "Profil EFV Jeune",
-    "Type d'inscription",
-    "Validation sans modification",
-    "Nom",
-    "Prénom",
-    "Date de naissance",
-    "N° Licence",
-    "E-mail",
-    "Téléphone",
-    "Adresse",
-    "Code postal",
-    "Ville",
-    "Activités",
-    "Formule cotisation",
-    "Abonnement revue",
-    "Montant total",
-    "Mode de paiement",
-    "Formule braquet",
-    "Options assurance",
-    "Honorabilité",
-    "Droit à l'image",
-    "Respect code / statuts",
-    "Respect règlement intérieur",
-    "Communication coordonnées",
-    "Représentant 1 Nom",
-    "Représentant 1 Prénom",
-    "Représentant 1 Date naissance",
-    "Autorisation parentale EFV",
-    "Questionnaire santé jeune",
-    "Fiche sanitaire de liaison",
-    "Règlement intérieur EFV (Art. 22)",
-    "Fait à",
-    "Date signature / Fait le",
-    "Signature enregistrée"
-  ];
+if (btnRefreshEl) {
+  btnRefreshEl.addEventListener("click", loadInscriptions);
 }
 
-function buildFullExportRow(d) {
-  const statutDoublon = d._isDuplicateGroup
-    ? d._isLatestReference
-      ? `Référence récente (${getOccurrenceLabel(d._duplicateCount)})`
-      : getOccurrenceLabel(d._duplicateCount)
-    : "Unique";
-
-  return [
-    d.id || "",
-    d._saisieLabel || formatSaisieDateTime(d),
-    statutDoublon,
-    d._isYoungEfv ? "Oui (EFV Jeune)" : "Non",
-    d.typeInscription || "",
-    d.validationSansModification ? "Oui" : "Non",
-    d.nom || "",
-    d.prenom || "",
-    formatDateFr(d.dateNaissance) || d.dateNaissance || "",
-    d.numLicence || "",
-    d.email || "",
-    d.telephone || "",
-    d.adresse || "",
-    d.codePostal || "",
-    d.ville || "",
-    Array.isArray(d.activites) ? d.activites.join(" / ") : d.activites || "",
-    d.formuleCotisation || "",
-    d.abonnementRevue ? "Oui" : "Non",
-    d.montantTotal || "0,00 €",
-    d.modePaiement || "",
-    d.formuleBraquet || "",
-    Array.isArray(d.optionsAssurance) ? d.optionsAssurance.join(" / ") : d.optionsAssurance || "",
-    d.honorabilite ?? "",
-    d.droitImage ?? "",
-    d.respectCodeStatuts ?? "",
-    d.respectReglement ?? "",
-    d.commCoordonnees ?? "",
-    d.rep1Nom || "",
-    d.rep1Prenom || "",
-    formatDateFr(d.rep1DateNaissance) || d.rep1DateNaissance || "",
-    typeof d.autorisationParentale === "object"
-      ? JSON.stringify(d.autorisationParentale)
-      : d.autorisationParentale || "",
-    typeof d.questionnaireSanteJeune === "object"
-      ? JSON.stringify(d.questionnaireSanteJeune)
-      : d.questionnaireSanteJeune || "",
-    typeof d.ficheSanitaire === "object"
-      ? JSON.stringify(d.ficheSanitaire)
-      : d.ficheSanitaire || "",
-    d.reglementEfvAccepte ?? "",
-    d.faitA || "",
-    formatDateFr(d.faitLe) || d.faitLe || "",
-    d.signatureDataUrl ? "Oui" : "Non"
-  ];
+if (btnExportXlsxEl) {
+  btnExportXlsxEl.addEventListener("click", handleExportXlsx);
 }
 
-function escapeXml(value) {
-  return String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
-
-const btnExportExcelEl = document.getElementById("btnExportExcel");
-if (btnExportExcelEl) {
-  btnExportExcelEl.addEventListener("click", () => {
-    const list = getEnrichedFilteredDossiers();
-    if (list.length === 0) {
-      alert("Aucune donnée à exporter.");
-      return;
-    }
-
-    const headers = buildFullExportHeaders();
-    const rows = list.map(buildFullExportRow);
-
-    const headerXml = `<Row>${headers
-      .map((h) => `<Cell><Data ss:Type="String">${escapeXml(h)}</Data></Cell>`)
-      .join("")}</Row>`;
-
-    const rowsXml = rows
-      .map(
-        (r) =>
-          `<Row>${r
-            .map((val) => `<Cell><Data ss:Type="String">${escapeXml(val)}</Data></Cell>`)
-            .join("")}</Row>`
-      )
-      .join("\n");
-
-    const xmlContent = `<?xml version="1.0" encoding="UTF-8"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
-  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
-  <Worksheet ss:Name="Inscriptions 2027">
-    <Table>
-      ${headerXml}
-      ${rowsXml}
-    </Table>
-  </Worksheet>
-</Workbook>`;
-
-    const blob = new Blob(["\uFEFF" + xmlContent], {
-      type: "application/vnd.ms-excel;charset=utf-8;"
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CCRV41_inscriptions_complet_${new Date().toISOString().slice(0, 10)}.xls`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-}
-
-const btnExportCsvEl = document.getElementById("btnExportCsv");
-if (btnExportCsvEl) {
-  btnExportCsvEl.addEventListener("click", () => {
-    const list = getEnrichedFilteredDossiers();
-    if (list.length === 0) {
-      alert("Aucune donnée à exporter.");
-      return;
-    }
-
-    const headers = buildFullExportHeaders();
-    const rows = list.map(buildFullExportRow);
-    const escapeCsv = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-
-    const csvContent =
-      "\uFEFF" +
-      [headers.map(escapeCsv).join(";"), ...rows.map((r) => r.map(escapeCsv).join(";"))].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CCRV41_inscriptions_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-}
+loadInscriptions();
