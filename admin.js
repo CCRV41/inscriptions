@@ -60,7 +60,7 @@ const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full
 const PDF_LIB_CDN_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
 
 const INSURANCE_PDF_URL = "./declaration-licencie-2027.pdf";
-const CLUB_NAME_LABEL = "CCRV41 — Saint-Laurent-Nouan";
+const CLUB_NAME_LABEL = "CCRV41 - Saint-Laurent-Nouan";
 
 let db = null;
 try {
@@ -340,26 +340,38 @@ async function ensurePdfLibLoaded() {
   return window.PDFLib;
 }
 
+/**
+ * Coordonnées affinées sur A4 portrait (595 x 842 pt) de declaration-licencie-2027.pdf.
+ * Les cases à cocher sont recentrées au cœur de chaque petit carré.
+ */
 const COUPON_FIELD_MAP = {
-  jeSoussigne: { x: 112, y: 502, size: 10, bold: true },
-  soussigneJJ: { x: 76, y: 485, size: 9.5 },
-  soussigneMM: { x: 115, y: 485, size: 9.5 },
-  soussigneAAAA: { x: 148, y: 485, size: 9.5 },
-  mineurNomPrenom: { x: 205, y: 458, size: 10, bold: true },
-  mineurJJ: { x: 78, y: 440, size: 9.5 },
-  mineurMM: { x: 118, y: 440, size: 9.5 },
-  mineurAAAA: { x: 152, y: 440, size: 9.5 },
-  nomClub: { x: 232, y: 421, size: 9.5, bold: true },
-  chkNoticePriseConnaissance: { x: 35, y: 378, size: 10 },
-  chkNoticeInteretGaranties: { x: 35, y: 351, size: 10 },
-  chkChoixFormule: { x: 35, y: 311, size: 10 },
-  chkMB: { x: 168, y: 311, size: 10 },
-  chkPB: { x: 236, y: 311, size: 10 },
-  chkGB: { x: 304, y: 311, size: 10 },
-  chkAucuneOption: { x: 312, y: 284, size: 10 },
-  faitA: { x: 68, y: 258, size: 9.5 },
-  faitLe: { x: 252, y: 258, size: 9.5 },
-  signatureBox: { x: 40, y: 180, width: 220, height: 55 }
+  jeSoussigne: { x: 116, y: 497, size: 9.5, bold: true },
+  soussigneJJ: { x: 80, y: 479, size: 9 },
+  soussigneMM: { x: 117, y: 479, size: 9 },
+  soussigneAAAA: { x: 152, y: 479, size: 9 },
+
+  mineurNomPrenom: { x: 208, y: 452, size: 9.5, bold: true },
+  mineurJJ: { x: 80, y: 435, size: 9 },
+  mineurMM: { x: 118, y: 435, size: 9 },
+  mineurAAAA: { x: 154, y: 435, size: 9 },
+
+  nomClub: { x: 242, y: 416, size: 9, bold: true },
+
+  // Cases à cocher centrées dans leurs carrés
+  chkNoticePriseConnaissance: { x: 36.5, y: 382, size: 8.5 },
+  chkNoticeInteretGaranties: { x: 36.5, y: 355, size: 8.5 },
+  chkChoixFormule: { x: 36.5, y: 315, size: 8.5 },
+
+  chkMB: { x: 169.5, y: 315, size: 8.5 },
+  chkPB: { x: 237.5, y: 315, size: 8.5 },
+  chkGB: { x: 305.5, y: 315, size: 8.5 },
+
+  chkAucuneOption: { x: 316.5, y: 288, size: 8.5 },
+
+  faitA: { x: 72, y: 254, size: 9 },
+  faitLe: { x: 256, y: 254, size: 9 },
+
+  signatureBox: { x: 46, y: 174, width: 210, height: 44 }
 };
 
 async function generateInsuranceCouponPdf(item) {
@@ -381,7 +393,7 @@ async function generateInsuranceCouponPdf(item) {
     page.drawText(txt, {
       x: cfg.x,
       y: cfg.y,
-      size: cfg.size || 9.5,
+      size: cfg.size || 9,
       font: cfg.bold ? fontBold : fontRegular,
       color: ink
     });
@@ -389,7 +401,13 @@ async function generateInsuranceCouponPdf(item) {
 
   const drawX = (cfg, ok) => {
     if (!ok || !cfg) return;
-    page.drawText("X", { x: cfg.x, y: cfg.y, size: cfg.size || 10, font: fontBold, color: ink });
+    page.drawText("x", {
+      x: cfg.x,
+      y: cfg.y,
+      size: cfg.size || 8.5,
+      font: fontBold,
+      color: ink
+    });
   };
 
   const adherentFull = `${(item?.nom || "").toUpperCase()} ${item?.prenom || ""}`.trim();
@@ -454,7 +472,7 @@ async function generateInsuranceCouponPdf(item) {
 }
 
 // ============================================================================
-// 5. CHARGEMENT DES DOSSIERS (SANS JAMais RESTER BLOQUÉ SUR "CHARGEMENT EN COURS")
+// 5. CHARGEMENT DES DOSSIERS
 // ============================================================================
 async function loadInscriptions() {
   setStatusMessage("Chargement des dossiers 2027...");
