@@ -22,7 +22,7 @@
 
   <main class="container">
     <form id="inscriptionForm" class="form-page active" style="display:block;">
-      <!-- 1. Type d'inscription & Recherche dossier pour renouvellement -->
+      <!-- 1. Type d'inscription & Recherche renouvellement -->
       <section class="form-section">
         <h2>1. Type d'inscription (Saison 2027)</h2>
         <div class="grid-2">
@@ -39,7 +39,6 @@
           </div>
         </div>
 
-        <!-- Bloc de recherche rapide pour renouvellement (par licence OU par nom et prénom) -->
         <div id="renewalLookupBox" class="info-box" style="margin-top:1rem; display:none;">
           <strong>Retrouver un dossier existant pour un renouvellement</strong>
           <p class="hint" style="margin:0.25rem 0 0.75rem;">
@@ -65,15 +64,13 @@
             <span id="lookupStatus" class="status-msg"></span>
           </div>
           <div id="lookupResultsList" style="margin-top:0.65rem; display:none;"></div>
-        </div>
-
-  <div style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px dashed var(--border-strong); display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
+          <div style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px dashed var(--border-strong); display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
             <label for="importXlsxFile" style="margin:0; font-size:0.85rem;">Source Excel locale (optionnel) :</label>
             <input type="file" id="importXlsxFile" accept=".xlsx,.xls" style="min-height:auto; padding:0.35rem; font-size:0.85rem; max-width:300px;" />
             <span id="xlsxSourceStatus" class="hint" style="margin:0;">Fichier cible : Prise de licence 2027.xlsx</span>
           </div>
+        </div>
 
-        <!-- Visible uniquement après qu'un dossier de renouvellement a été retrouvé -->
         <div id="validationSansModificationBox" class="checkbox-group" style="margin-top:0.9rem; display:none;">
           <label>
             <input type="checkbox" id="validationSansModification" name="validationSansModification" />
@@ -128,41 +125,63 @@
         </div>
       </section>
 
-      <!-- 3. Activités, Formule & Cotisation -->
+      <!-- 3. Les 4 pratiques séparées & Tableau unique des tarifs -->
       <section class="form-section">
-        <h2>3. Activités, Formule & Cotisation</h2>
+        <h2>3. Pratiques, Formules & Tableau unique des tarifs</h2>
 
-        <div style="margin-bottom:0.95rem;">
-          <label>Activités pratiquées</label>
-          <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:0.65rem; margin-top:0.35rem;">
-            <label><input type="checkbox" name="activites" value="Cyclotourisme / Route" /> Cyclotourisme / Route</label>
-            <label><input type="checkbox" name="activites" value="VTT / Gravel" /> VTT / Gravel</label>
-            <label><input type="checkbox" name="activites" value="EFV (École Française de Vélo)" id="chkActiviteEfv" /> EFV (École Française de Vélo)</label>
-            <label><input type="checkbox" name="activites" value="Marche / Rando" /> Marche / Rando</label>
+        <div class="grid-2" style="margin-bottom:1rem;">
+          <div class="info-box">
+            <strong>Adulte et famille (*)</strong>
+            <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:0.55rem; margin-top:0.5rem;">
+              <label><input type="checkbox" name="activites" value="Gravel" /> Gravel</label>
+              <label><input type="checkbox" name="activites" value="Cyclo" /> Cyclo</label>
+              <label><input type="checkbox" name="activites" value="VTT" /> VTT</label>
+            </div>
           </div>
+          <div class="info-box">
+            <strong>Mineur</strong>
+            <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:0.55rem; margin-top:0.5rem;">
+              <label><input type="checkbox" name="activites" value="EFV à partir de 7 ans" id="chkActiviteEfv" /> EFV à partir de 7 ans</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-responsive" style="margin-bottom:1rem;">
+          <table class="data-table" id="tarifsUniqueTable">
+            <thead>
+              <tr>
+                <th>Formule / Catégorie</th>
+                <th>Mini braquet</th>
+                <th>Petit braquet</th>
+                <th>Grand braquet</th>
+                <th>Tarif sélectionné</th>
+              </tr>
+            </thead>
+            <tbody id="tarifsTableBody"></tbody>
+          </table>
         </div>
 
         <div class="grid-3">
           <div>
-            <label for="formuleCotisation">Formule de cotisation *</label>
+            <label for="formuleCotisation">Formule / Catégorie sélectionnée *</label>
             <select id="formuleCotisation" name="formuleCotisation" required>
-              <option value="EFV Mineurs - de 18 ans (Cotisation + FFCT + Assurance)" data-price-pb="27.50" data-price-gb="77.50">
-                EFV Mineurs - de 18 ans (Cotisation + FFCT + Assurance)
-              </option>
-              <option value="Adhésion simple (licencié FFCT autre club)" data-price-pb="12.00" data-price-gb="12.00">
-                Adhésion simple licencié FFCT autre club (12,00 €)
-              </option>
-              <option value="Adulte — Cotisation club + FFCT + Assurance" data-price-pb="65.00" data-price-gb="115.00">
-                Adulte — Cotisation club + FFCT + Assurance
-              </option>
+              <option value="Adhésion simple (licencié FFCT dans un autre club)">Adhésion simple (licencié FFCT dans un autre club) — 12,00 €</option>
+              <option value="EFV Mineurs - de 18 ans">EFV Mineurs - de 18 ans</option>
+              <option value="Licence individuelle — Adultes plus de 25 ans">Licence individuelle — Adultes plus de 25 ans</option>
+              <option value="Licence individuelle — Adultes 18 - 25 ans">Licence individuelle — Adultes 18 - 25 ans</option>
+              <option value="Licence famille — 1er adulte plus de 25 ans">Licence famille — 1er adulte plus de 25 ans</option>
+              <option value="Licence famille — 2ème adulte plus de 25 ans">Licence famille — 2ème adulte plus de 25 ans</option>
+              <option value="Licence famille — Adultes 18 - 25 ans">Licence famille — Adultes 18 - 25 ans</option>
+              <option value="Licence famille — Mineurs 7 ans et plus">Licence famille — Mineurs 7 ans et plus</option>
+              <option value="Licence famille — Mineurs moins de 7 ans">Licence famille — Mineurs moins de 7 ans</option>
             </select>
           </div>
           <div>
             <label for="formuleBraquet">Formule assurance / braquet *</label>
             <select id="formuleBraquet" name="formuleBraquet" required>
-              <option value="PB">Petit braquet (PB)</option>
-              <option value="GB">Grand braquet (GB)</option>
-              <option value="MB">Mini braquet (MB)</option>
+              <option value="MB">Mini braquet (Responsabilité civile + Défense recours)</option>
+              <option value="PB" selected>Petit braquet (Mini-braquet + Accident corporel et Rapatriement)</option>
+              <option value="GB">Grand braquet (Petit-braquet + dommage au vélo)</option>
             </select>
           </div>
           <div>
@@ -179,36 +198,27 @@
           <div class="checkbox-group">
             <label>
               <input type="checkbox" id="abonnementRevue" name="abonnementRevue" />
-              <span>Abonnement revue fédérale</span>
+              <span>Abonnement revue fédérale (+ 35,00 €)</span>
             </label>
           </div>
           <div>
-            <label for="montantTotal">Montant total (€)</label>
-            <input type="text" id="montantTotal" name="montantTotal" value="27,50 €" readonly />
+            <label for="montantTotal">Montant total calculé (€)</label>
+            <input type="text" id="montantTotal" name="montantTotal" value="0,00 €" readonly />
           </div>
         </div>
 
         <div class="info-box" style="margin-top:0.95rem;">
           <strong>Paiement de cotisation (par chèque, espèce ou virement à l'ordre du CCRV41) :</strong><br/>
           <small class="hint">
-            RIB — Titulaire : <strong>C.C.R.V 41 ST LAURENT NOUAN</strong> • IBAN : <strong>FR76 1440 6011 2002 8003 1018 445</strong> • BIC : <strong>AGRIFRPP844</strong><br/>
-            Tarifs EFV Mineurs (- de 18 ans) : <strong>Petit braquet = 27,50 €</strong> • <strong>Grand braquet = 77,50 €</strong> • Adhésion simple licencié FFCT autre club : <strong>12,00 €</strong>.
+            RIB — Nom : <strong>C.C.R.V 41 ST LAURENT NOUAN</strong> • IBAN : <strong>FR76 1440 6011 2002 8003 1018 445</strong> • BIC : <strong>AGRIFRPP844</strong><br/>
+            Mini-braquet : Responsabilité civile + Défense recours • Petit-braquet : Mini-braquet + Accident corporel et Rapatriement • Grand-braquet : Petit-braquet + dommage au vélo.
           </small>
-        </div>
-
-        <div style="margin-top:0.85rem;">
-          <label>Options d'assurance complémentaires (déclaration)</label>
-          <div class="checkbox-group" style="display:flex; flex-wrap:wrap; gap:0.65rem; margin-top:0.35rem;">
-            <label><input type="checkbox" name="optionsAssurance" value="Indemnite Journaliere" /> Indemnité Journalière forfaitaire</label>
-            <label><input type="checkbox" name="optionsAssurance" value="Complement Deces" /> Complément Décès / Invalidité</label>
-            <label><input type="checkbox" name="optionsAssurance" value="Aucune option" checked /> Ne retenir aucune option</label>
-          </div>
         </div>
       </section>
 
       <!-- 4. Représentant légal -->
       <section class="form-section" id="sectionRepresentantLegal">
-        <h2>4. Représentant légal / Autorité parentale (Mineurs / EFV)</h2>
+        <h2>4. Représentant légal / Autorité parentale (Mineurs)</h2>
         <div class="grid-3">
           <div>
             <label for="rep1Nom">Nom du représentant légal</label>
@@ -225,256 +235,130 @@
         </div>
       </section>
 
-      <!-- 5. DOSSIER SPÉCIFIQUE JEUNES / ÉCOLE FRANÇAISE DE VÉLO (EFV) -->
-      <section class="form-section" id="sectionEfvJeune">
-        <h2>5. Dossier École Française de Vélo (EFV) — Jeunes Mineurs</h2>
-        <p class="hint">
-          Ce volet s'applique aux jeunes inscrits ou ré-inscrits à l'EFV / mineurs : autorisation parentale, questionnaire santé jeune, fiche sanitaire de liaison et Article 22.
-        </p>
+      <!-- 5. AUTORISATION PARENTALE POUR LES MINEURS + QUESTIONNAIRE SANTÉ JEUNE (UNIQUEMENT SI MINEUR + EFV) -->
+      <section class="form-section" id="sectionMineurAutorisation" style="display:none;">
+        <h2>5. Autorisation parentale pour les mineurs</h2>
 
-        <h3>5A. Autorisation parentale pour les mineurs & engagements au club</h3>
-        <div class="grid-2">
-          <div>
-            <label for="efvAuthActivites">1. Participer aux activités encadrées par le club / EFV (jamais seul) *</label>
-            <select id="efvAuthActivites" name="efvAuthActivites">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvAuthSoins">2. Soins d'urgence / hospitalisation sur avis médical (encadrement PSC1 ou SST) *</label>
-            <select id="efvAuthSoins" name="efvAuthSoins">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvAuthTrajetAutonome">3. Venir et rentrer seul au point de RDV (Parking ECJM, garage club, salle ECJM) *</label>
-            <select id="efvAuthTrajetAutonome" name="efvAuthTrajetAutonome">
-              <option value="NON">NON</option>
-              <option value="OUI">OUI</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvAuthVehiculeEncadrant">4. Trajets séances externes dans véhicule d'un encadrant EFV CCRV41 *</label>
-            <select id="efvAuthVehiculeEncadrant" name="efvAuthVehiculeEncadrant">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvHonneurSanteReglements">5. Déclaration exactitude, signalement santé & acceptation statuts/règlements *</label>
-            <select id="efvHonneurSanteReglements" name="efvHonneurSanteReglements">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvCodeRoute">6. Respect Code de la route, statuts et règlements FFVélo *</label>
-            <select id="efvCodeRoute" name="efvCodeRoute">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvReglementClubEfv">7. Respect règlement intérieur du club et de l'EFV *</label>
-            <select id="efvReglementClubEfv" name="efvReglementClubEfv">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="efvCommCoordonnees">8. Autorisation communication coordonnées aux autres adhérents</label>
-            <select id="efvCommCoordonnees" name="efvCommCoordonnees">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>1. Participer aux activités organisées par le club sous la responsabilité de son président ou d'un encadrement compétent (en aucun cas seul)</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthActivites" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthActivites" value="NON" /> NON</label>
           </div>
         </div>
 
-        <h3>5B. Questionnaire santé jeune</h3>
-        <p class="hint">
-          Le questionnaire de santé reste strictement personnel et ne doit pas être remis. Si toutes les rubriques sont à « NON », l'attestation sur l'honneur ci-dessous vaut justification ; si au moins une rubrique est à « OUI », un certificat médical de moins de 6 mois est requis.
-        </p>
-        <div class="grid-2">
-          <div>
-            <label for="qSanteReponses">Résultat du questionnaire de santé jeune</label>
-            <select id="qSanteReponses" name="qSanteReponses">
-              <option value="Tous NON — Attestation sur l'honneur">Toutes les rubriques à « NON » (attestation sur l'honneur)</option>
-              <option value="Au moins un OUI — Certificat médical requis">Au moins un « OUI » (certificat médical &lt; 6 mois requis)</option>
-            </select>
-          </div>
-          <div>
-            <label for="qSanteAttestationHonneur">Attestation sur l'honneur (réponses négatives / responsabilité)</label>
-            <select id="qSanteAttestationHonneur" name="qSanteAttestationHonneur">
-              <option value="OUI">OUI — J'atteste sur l'honneur</option>
-              <option value="NON">NON</option>
-            </select>
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>2. Autoriser le responsable de l'encadrement formé PSC1 ou SST à prendre toutes dispositions concernant les soins d'urgence ou l'hospitalisation, sur avis médical</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthSoins" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthSoins" value="NON" /> NON</label>
           </div>
         </div>
 
-        <h3>5C. Fiche sanitaire de liaison (FFVélo — usage encadrement / séjour)</h3>
-        <p class="hint">
-          Renseignements médicaux utiles pendant l'activité ou le séjour. À remplir à partir du carnet de santé / certificats (sans photocopie du carnet).
-        </p>
-
-        <div class="grid-3">
-          <div>
-            <label for="fsSexe">Sexe de l'enfant</label>
-            <select id="fsSexe" name="fsSexe">
-              <option value="">—</option>
-              <option value="Garçon">Garçon</option>
-              <option value="Fille">Fille</option>
-            </select>
-          </div>
-          <div>
-            <label for="fsVaccinsDates">Vaccinations obligatoires & dates (DT polio, Dt coq, Tétracoq, polio/rappels, ROR)</label>
-            <input type="text" id="fsVaccinsDates" name="fsVaccinsDates" placeholder="Ex : DT polio 2022, ROR 2020..." />
-          </div>
-          <div>
-            <label for="fsMotifNonVaccination">Si non vacciné pour motif médical, précisez la nature</label>
-            <input type="text" id="fsMotifNonVaccination" name="fsMotifNonVaccination" placeholder="Préciser si applicable" />
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>3. Autoriser l'enfant à venir et rentrer seul au point de RDV défini pour débuter l'activité (Parking de l'ECJM, garage du club ou salle de réunion de l'ECJM)</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthTrajetAutonome" value="OUI" /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthTrajetAutonome" value="NON" checked /> NON</label>
           </div>
         </div>
 
-        <div class="grid-2" style="margin-top:0.85rem;">
-          <div>
-            <label for="fsMaladiesEues">Maladies déjà eues (Rubéole, Varicelle, Rougeole, Oreillons)</label>
-            <input type="text" id="fsMaladiesEues" name="fsMaladiesEues" placeholder="Ex : Varicelle" />
-          </div>
-          <div>
-            <label for="fsAsthme">Asthme (OUI / NON + circonstances / traitement)</label>
-            <input type="text" id="fsAsthme" name="fsAsthme" placeholder="Ex : NON ou OUI — traitement..." />
-          </div>
-          <div>
-            <label for="fsPathologie">Pathologie chronique ou aiguë en cours (OUI / NON + précisions)</label>
-            <input type="text" id="fsPathologie" name="fsPathologie" placeholder="Ex : NON ou OUI — précisions..." />
-          </div>
-          <div>
-            <label for="fsAllergies">Allergies (alimentaire, médicamenteuse, environnement + nature)</label>
-            <input type="text" id="fsAllergies" name="fsAllergies" placeholder="Ex : NON ou OUI — nature..." />
-          </div>
-          <div>
-            <label for="fsTraitement">Traitement hors points précédents (joindre ordonnance si besoin)</label>
-            <input type="text" id="fsTraitement" name="fsTraitement" placeholder="Ex : Aucun" />
-          </div>
-          <div>
-            <label for="fsAntecedents">Antécédents médicaux / chirurgicaux / remarques séjour</label>
-            <input type="text" id="fsAntecedents" name="fsAntecedents" placeholder="Précisions éventuelles" />
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>4. Autoriser les trajets liés à l'activité à l'occasion de séances externes dans tout véhicule conduit par une personne opérant à titre d'encadrement de l'École Française de Vélo du CCRV41</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthVehiculeEncadrant" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="efvAuthVehiculeEncadrant" value="NON" /> NON</label>
           </div>
         </div>
 
-        <div class="grid-3" style="margin-top:0.85rem;">
-          <div>
-            <label for="fsContactNomPrenom">Représentant légal à contacter (Nom et Prénom)</label>
-            <input type="text" id="fsContactNomPrenom" name="fsContactNomPrenom" placeholder="Nom Prénom" />
-          </div>
-          <div>
-            <label for="fsTelFixe">Téléphone fixe</label>
-            <input type="tel" id="fsTelFixe" name="fsTelFixe" placeholder="02 54 00 00 00" />
-          </div>
-          <div>
-            <label for="fsTelPortable">Téléphone portable</label>
-            <input type="tel" id="fsTelPortable" name="fsTelPortable" placeholder="06 00 00 00 00" />
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>5. Déclarer sur l'honneur l'exactitude des renseignements fournis, signaler toute modification de santé de l'enfant et accepter les règlements et statuts en vigueur</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="efvHonneurSanteReglements" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="efvHonneurSanteReglements" value="NON" /> NON</label>
           </div>
         </div>
 
-        <div style="margin-top:0.85rem;">
-          <label for="fsAdresseSejour">Adresse pendant la période du séjour / activité (si différente)</label>
-          <input type="text" id="fsAdresseSejour" name="fsAdresseSejour" placeholder="Adresse complète" />
-        </div>
-
-        <h3>5D. Article 22 — Acceptation du règlement intérieur de l'École Française de Vélo</h3>
-        <div class="grid-3">
-          <div>
-            <label for="art22Accepte">Lu et approuvé (Parent & Adhérent)</label>
-            <select id="art22Accepte" name="art22Accepte">
-              <option value="OUI">OUI — Lu et approuvé</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="art22ParentMention">Parent (Nom, prénom, mention lu et approuvé)</label>
-            <input type="text" id="art22ParentMention" name="art22ParentMention" placeholder="Lu et approuvé — Nom Prénom" />
-          </div>
-          <div>
-            <label for="art22AdherentMention">Adhérent jeune (Nom, prénom, mention lu et approuvé)</label>
-            <input type="text" id="art22AdherentMention" name="art22AdherentMention" placeholder="Lu et approuvé — Nom Prénom" />
-          </div>
-        </div>
-      </section>
-
-      <!-- 6. Déclarations générales, Signature & Validation -->
-      <section class="form-section">
-        <h2>6. Déclarations générales & Signature</h2>
-        <div class="grid-2">
-          <div>
-            <label for="honorabilite">Honorabilité</label>
-            <select id="honorabilite" name="honorabilite">
-              <option value="Conforme">Conforme</option>
-              <option value="Non concerné">Non concerné</option>
-            </select>
-          </div>
-          <div>
-            <label for="droitImage">Droit à l'image</label>
-            <select id="droitImage" name="droitImage">
-              <option value="Accepté">Accepté</option>
-              <option value="Refusé">Refusé</option>
-            </select>
-          </div>
-          <div>
-            <label for="respectCodeStatuts">Respect Code / Statuts / Règlements</label>
-            <select id="respectCodeStatuts" name="respectCodeStatuts">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-          <div>
-            <label for="respectReglement">Respect règlement intérieur</label>
-            <select id="respectReglement" name="respectReglement">
-              <option value="OUI">OUI</option>
-              <option value="NON">NON</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="margin-top:0.85rem;">
-          <label for="commCoordonnees">Communication des coordonnées</label>
-          <select id="commCoordonnees" name="commCoordonnees">
-            <option value="Autorisée">Autorisée</option>
-            <option value="Non autorisée">Non autorisée</option>
-          </select>
-        </div>
-
-        <div class="grid-2" style="margin-top:0.85rem;">
-          <div>
-            <label for="faitA">Fait à *</label>
-            <input type="text" id="faitA" name="faitA" value="Saint-Laurent-Nouan" required />
-          </div>
-          <div>
-            <label for="faitLe">Le *</label>
-            <input type="date" id="faitLe" name="faitLe" required />
-          </div>
-        </div>
-
-        <div style="margin-top:0.95rem;">
-          <label for="signaturePad">Signature (adhérent ou représentant légal) *</label>
-          <div class="info-box">
-            <canvas id="signaturePad" width="520" height="140" style="width:100%; max-width:520px; height:140px; touch-action:none; display:block; background:#fff; border:1px solid var(--border-strong); border-radius:8px;"></canvas>
-            <div style="margin-top:0.55rem;">
-              <button type="button" id="btnClearSignature" class="btn btn-outline">Effacer la signature</button>
+        <!-- Proposé UNIQUEMENT si la pratique EFV est sélectionnée ET que l'inscription concerne un mineur -->
+        <div id="blocQuestionnaireSanteJeune" class="info-box" style="display:none; margin-top:1rem;">
+          <h3>Questionnaire santé jeune (EFV — Mineur)</h3>
+          <p class="hint">
+            Questionnaire de santé personnel (non remis). Si toutes les réponses sont « NON », attestation sur l'honneur ; si au moins un « OUI », certificat médical de moins de 6 mois requis.
+          </p>
+          <div class="grid-2">
+            <div>
+              <label for="qSanteReponses">Réponses au questionnaire santé jeune</label>
+              <select id="qSanteReponses" name="qSanteReponses">
+                <option value="Tous NON — Attestation sur l'honneur">Toutes les rubriques à « NON » (attestation sur l'honneur)</option>
+                <option value="Au moins un OUI — Certificat médical requis">Au moins un « OUI » (certificat médical &lt; 6 mois requis)</option>
+              </select>
+            </div>
+            <div>
+              <label>Attestation sur l'honneur (réponses négatives / responsabilité)</label>
+              <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+                <label><input type="checkbox" class="oui-non-group" data-group="qSanteAttestationHonneur" value="OUI" checked /> OUI</label>
+                <label><input type="checkbox" class="oui-non-group" data-group="qSanteAttestationHonneur" value="NON" /> NON</label>
+              </div>
             </div>
           </div>
         </div>
-
-        <div style="margin-top:1.35rem; display:flex; gap:0.85rem; align-items:center; flex-wrap:wrap;">
-          <button type="submit" id="btnSubmitInscription" class="btn btn-primary">Valider l'inscription 2027</button>
-          <span id="formStatus" class="status-msg"></span>
-        </div>
       </section>
-    </form>
-  </main>
 
-  <script type="module" src="app.js"></script>
-</body>
-</html>
+      <!-- 6. Déclarations, Engagements OUI/NON exclusifs, Questionnaire adulte (si non-mineur) & Signature -->
+      <section class="form-section">
+        <h2>6. Déclarations, Engagements & Signature</h2>
+
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>Notice d'information de l'assureur — J'ai bien renseigné et joint le coupon de déclaration du licencié</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="noticeAssureur" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="noticeAssureur" value="NON" /> NON</label>
+          </div>
+        </div>
+
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>Honorabilité (dirigeant, encadrant, jeune animateur, adulte accompagnateur) — J'accepte le contrôle d'honorabilité</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="honorabilite" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="honorabilite" value="NON" /> NON</label>
+          </div>
+        </div>
+
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>Droit à l'image — J'autorise la prise de vue et la publication de l'image dans le cadre des activités CCRV41 / FFCT</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="droitImage" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="droitImage" value="NON" /> NON</label>
+          </div>
+        </div>
+
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>En adhérant au club — Je m'engage à respecter scrupuleusement le Code de la route, les statuts et règlements de la FFCT</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="respectCodeStatuts" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="respectCodeStatuts" value="NON" /> NON</label>
+          </div>
+        </div>
+
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>En adhérant au club — Je m'engage à respecter le règlement intérieur du club (et de l'EFV si concerné)</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="respectReglement" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="respectReglement" value="NON" /> NON</label>
+          </div>
+        </div>
+
+        <div class="info-box" style="margin-bottom:0.85rem;">
+          <strong>En adhérant au club — J'autorise la communication de mes coordonnées aux autres adhérents</strong>
+          <div class="checkbox-group" style="display:flex; gap:0.75rem; margin-top:0.4rem;">
+            <label><input type="checkbox" class="oui-non-group" data-group="commCoordonnees" value="OUI" checked /> OUI</label>
+            <label><input type="checkbox" class="oui-non-group" data-group="commCoordonnees" value="NON" /> NON</label>
+          </div>
+        </div>
+
+        <!-- Pour les non-mineurs : uniquement la case à cocher pour le questionnaire santé adulte -->
+        <div id="blocQuestionnaireSanteAdulte" class="info-box" style="margin-bottom:0.85rem;">
+          <strong>Questionnaire santé adulte</strong>
+          <div class="checkbox-group" style="margin-top:0.4rem;">
+            <label>
+              <input type="checkbox" id="questionnaireSanteAdulte" name
