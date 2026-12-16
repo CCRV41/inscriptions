@@ -539,4 +539,475 @@ async function loadServerXlsxIfAvailable() {
     return serverXlsxRecords;
   } catch (_) {
     serverXlsxRecords = [];
-    return server
+    return serverXlsxRecords;
+  }
+}
+
+if (importXlsxFileEl) {
+  importXlsxFileEl.addEventListener("change", async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) {
+      uploadedXlsxRecords = null;
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `Fichier cible : ${IMPORT_XLSX_FILENAME}`;
+      }
+      return;
+    }
+
+    try {
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `Lecture de ${file.name}...`;
+      }
+      const buf = await file.arrayBuffer();
+      uploadedXlsxRecords = await parseXlsxArrayBuffer(buf, file.name);
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `${file.name} chargé (${uploadedXlsxRecords.length} lignes)`;
+      }
+    } catch (err) {
+      console.error("Erreur lecture fichier Excel :", err);
+      uploadedXlsxRecords = null;
+      if (xlsxSourceStatusEl) {
+        xlsxSourceStatusEl.textContent = `Erreur lecture Excel : ${err.message}`;
+      }
+    }
+  });
+}
+
+function getDossierTimestamp(d) {
+  if (d.createdAt) {
+    if (typeof d.createdAt.toDate === "function") return d.createdAt.toDate().getTime();
+    if (typeof d.createdAt.seconds === "number") return d.createdAt.seconds * 1000;
+    const t = new Date(d.createdAt).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  if (d.updatedAt) {
+    if (typeof d.updatedAt.toDate === "function") return d.updatedAt.toDate().getTime();
+    if (typeof d.updatedAt.seconds === "number") return d.updatedAt.seconds * 1000;
+    const t = new Date(d.updatedAt).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  if (d.faitLe) {
+    const t = new Date(d.faitLe).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  return 0;
+}
+
+async function fetchAllCandidateDossiers() {
+  const records = [];
+
+  if (Array.isArray(uploadedXlsxRecords) && uploadedXlsxRecords.length > 0) {
+    records.push(...uploadedXlsxRecords);
+  } else {
+    const serverRows = await loadServerXlsxIfAvailable();
+    if (Array.isArray(serverRows) && serverRows.length > 0) {
+      records.push(...serverRows);
+    }
+  }
+
+  if (db) {
+    const [inscriptionsSnap, importedSnap] = await Promise.all([
+      getDocs(collection(db, COLLECTION_NAME)).catch((err) => {
+        console.warn("Lecture inscriptions_2027 :", err);
+        return null;
+      }),
+      getDocs(collection(db, IMPORTED_COLLECTION_NAME)).catch((err) => {
+        console.warn("Lecture collection importée :", err);
+        return null;
+      })
+    ]);
+
+    if (inscriptionsSnap) {
+      inscriptionsSnap.docs.forEach((docSnap) => {
+        records.push(
+          normalizeRecordFields({ id: docSnap.id, ...docSnap.data() }, "Inscription 2027")
+        );
+      });
+    }
+
+    if (importedSnap) {
+      importedSnap.docs.forEach((docSnap) => {
+        records.push(
+          normalizeRecordFields({ id: docSnap.id, ...docSnap.data() }, "Base importée")
+        );
+      });
+    }
+  }
+
+  try {
+    const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+    if (Array.isArray(localList)) {
+      const existingIds = new Set(records.map((r) => r.id));
+      localList.forEach((item) => {
+        if (!existingIds.has(item.id)) {
+          records.push(normalizeRecordFields(item, "Local"));
+        }
+      });
+    }
+  } catch (_) {}
+
+  records.sort((a, b) => getDossierTimestamp(b) - getDossierTimestamp(a));
+  return records;
+}
+
+function setSelectValueIfExists(selectId, value) {
+  const el = document.getElementById(selectId);
+  if (!el || value === undefined || value === null || value === "") return;
+  const optionExists = [...el.options].some((opt) => opt.value === value);
+  if (optionExists) {
+    el.value = value;
+  }
+}
+
+function fillFormFromDossier(d) {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && val !== undefined && val !== null) el.value = val;
+  };
+
+  setVal("numLicence", d.numLicence || "");
+  setVal("nom", d.nom || "");
+  setVal("prenom", d.prenom || "");
+  setVal("dateNaissance", d.dateNaissance || "");
+  setVal("email", d.email || "");
+  setVal("telephone", d.telephone || "");
+  setVal("adresse", d.adresse || "");
+  setVal("codePostal", d.codePostal || "");
+  setVal("ville", d.ville || "");
+
+  const acts = Array.isArray(d.activites) ? d.activites : [];
+  document.querySelectorAll('input[name="activites"]').forEach((cb) => {
+    cb.checked = acts.includes(cb.value);
+  });
+
+  setSelectValueIfExists("formuleCotisation", d.formuleCotisation);
+  setSelectValueIfExists("formuleBraquet", d.formuleBraquet || "PB");
+  setSelectValueIfExists("modePaiement", d.modePaiement || "Virement");
+
+  const revueEl = document.getElementById("abonnementRevue");
+  if (revueEl) revueEl.checked = Boolean(d.abonnementRevue);
+
+  setVal("rep1Nom", d.rep1Nom || "");
+  setVal("rep1Prenom", d.rep1Prenom || "");
+  setVal("rep1DateNaissance", d.rep1DateNaissance || "");
+
+  if (d.autorisationParentale && typeof d.autorisationParentale === "object") {
+    setOuiNonGroupValue("efvAuthActivites", d.autorisationParentale.activitesEncadrees || "OUI");
+    setOuiNonGroupValue("efvAuthSoins", d.autorisationParentale.soinsUrgence || "OUI");
+    setOuiNonGroupValue("efvAuthTrajetAutonome", d.autorisationParentale.trajetAutonome || "NON");
+    setOuiNonGroupValue(
+      "efvAuthVehiculeEncadrant",
+      d.autorisationParentale.vehiculeEncadrant || "OUI"
+    );
+    setOuiNonGroupValue(
+      "efvHonneurSanteReglements",
+      d.autorisationParentale.honneurSanteReglements || "OUI"
+    );
+  }
+
+  if (d.questionnaireSanteJeune && typeof d.questionnaireSanteJeune === "object") {
+    setSelectValueIfExists("qSanteReponses", d.questionnaireSanteJeune.resultat);
+    setOuiNonGroupValue(
+      "qSanteAttestationHonneur",
+      d.questionnaireSanteJeune.attestationHonneur || "OUI"
+    );
+  }
+
+  setOuiNonGroupValue("noticeAssureur", d.noticeAssureur || "OUI");
+  setOuiNonGroupValue("honorabilite", d.honorabilite || "OUI");
+  setOuiNonGroupValue("droitImage", d.droitImage || "OUI");
+  setOuiNonGroupValue("respectCodeStatuts", d.respectCodeStatuts || "OUI");
+  setOuiNonGroupValue("respectReglement", d.respectReglement || "OUI");
+  setOuiNonGroupValue("commCoordonnees", d.commCoordonnees || "OUI");
+
+  if (questionnaireSanteAdulteEl) {
+    questionnaireSanteAdulteEl.checked = Boolean(d.questionnaireSanteAdulte);
+  }
+
+  setVal("faitA", d.faitA || "Saint-Laurent-Nouan");
+
+  matchedDossierLoaded = true;
+  setValidationSansModificationVisibility(true, true);
+  syncMinorAndHealthSections();
+  updateTotalMontant();
+}
+
+function renderLookupMatches(matches) {
+  if (!lookupResultsListEl) return;
+  if (!matches || matches.length <= 1) {
+    lookupResultsListEl.style.display = "none";
+    lookupResultsListEl.innerHTML = "";
+    return;
+  }
+
+  lookupResultsListEl.style.display = "block";
+  lookupResultsListEl.innerHTML =
+    `<div style="font-size:0.85rem; font-weight:600; margin-bottom:0.35rem;">Plusieurs dossiers trouvés (la version la plus récente est appliquée par défaut) :</div>` +
+    matches
+      .map((item, idx) => {
+        const dtLabel = getDossierTimestamp(item)
+          ? new Date(getDossierTimestamp(item)).toLocaleString("fr-FR")
+          : item._sourceLabel || "Source";
+        return `
+          <button type="button" class="btn btn-outline" data-match-idx="${idx}" style="margin:0 0.4rem 0.4rem 0; font-size:0.82rem; min-height:34px; padding:0.3rem 0.65rem;">
+            ${(item.nom || "").toUpperCase()} ${item.prenom || ""} — Licence ${item.numLicence || "—"} (${item._sourceLabel} • ${dtLabel})
+          </button>
+        `;
+      })
+      .join("");
+
+  lookupResultsListEl.querySelectorAll("[data-match-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const chosen = matches[Number(btn.dataset.matchIdx)];
+      if (chosen) {
+        fillFormFromDossier(chosen);
+        if (lookupStatusEl) {
+          lookupStatusEl.textContent = `Dossier sélectionné (${chosen._sourceLabel}) : ${(chosen.nom || "").toUpperCase()} ${chosen.prenom || ""} — Licence ${chosen.numLicence || "—"}`;
+          lookupStatusEl.className = "status-msg ok";
+        }
+      }
+    });
+  });
+}
+
+async function handleSearchDossier() {
+  const licQuery = normalizeLicence(lookupLicenceEl?.value || "");
+  const nomQuery = normalizeText(lookupNomEl?.value || "");
+  const prenomQuery = normalizeText(lookupPrenomEl?.value || "");
+
+  const hasFullName = Boolean(nomQuery && prenomQuery);
+
+  if (!licQuery && !hasFullName) {
+    matchedDossierLoaded = false;
+    setValidationSansModificationVisibility(false, true);
+    if (lookupStatusEl) {
+      lookupStatusEl.textContent = "Saisissez un numéro de licence ou l'ensemble Nom et Prénom.";
+      lookupStatusEl.className = "status-msg err";
+    }
+    return;
+  }
+
+  if (lookupStatusEl) {
+    lookupStatusEl.textContent = `Recherche dans ${IMPORT_XLSX_FILENAME} et les dossiers enregistrés...`;
+    lookupStatusEl.className = "status-msg";
+  }
+
+  try {
+    const all = await fetchAllCandidateDossiers();
+
+    let matches = [];
+    if (licQuery) {
+      matches = all.filter((d) => normalizeLicence(d.numLicence) === licQuery);
+    }
+
+    if (matches.length === 0 && hasFullName) {
+      matches = all.filter(
+        (d) => normalizeText(d.nom) === nomQuery && normalizeText(d.prenom) === prenomQuery
+      );
+    }
+
+    if (matches.length === 0) {
+      matchedDossierLoaded = false;
+      setValidationSansModificationVisibility(false, true);
+      renderLookupMatches([]);
+      if (lookupStatusEl) {
+        lookupStatusEl.textContent = "Aucun dossier trouvé avec ces critères.";
+        lookupStatusEl.className = "status-msg err";
+      }
+      return;
+    }
+
+    const latest = matches[0];
+    fillFormFromDossier(latest);
+    renderLookupMatches(matches);
+
+    if (lookupStatusEl) {
+      const suffix =
+        matches.length > 1 ? ` (${matches.length} dossiers trouvés, version la plus récente chargée)` : "";
+      lookupStatusEl.textContent = `Dossier chargé (${latest._sourceLabel}) : ${(latest.nom || "").toUpperCase()} ${latest.prenom || ""} — Licence ${latest.numLicence || "—"}${suffix}`;
+      lookupStatusEl.className = "status-msg ok";
+    }
+  } catch (err) {
+    console.error("Erreur recherche dossier :", err);
+    matchedDossierLoaded = false;
+    setValidationSansModificationVisibility(false, true);
+    if (lookupStatusEl) {
+      lookupStatusEl.textContent = "Erreur lors de la recherche : " + err.message;
+      lookupStatusEl.className = "status-msg err";
+    }
+  }
+}
+
+if (btnSearchDossierEl) {
+  btnSearchDossierEl.addEventListener("click", handleSearchDossier);
+}
+
+[lookupLicenceEl, lookupNomEl, lookupPrenomEl].forEach((el) => {
+  if (!el) return;
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleSearchDossier();
+    }
+  });
+});
+
+if (btnClearLookupEl) {
+  btnClearLookupEl.addEventListener("click", () => {
+    if (lookupLicenceEl) lookupLicenceEl.value = "";
+    if (lookupNomEl) lookupNomEl.value = "";
+    if (lookupPrenomEl) lookupPrenomEl.value = "";
+    if (lookupStatusEl) lookupStatusEl.textContent = "";
+    matchedDossierLoaded = false;
+    setValidationSansModificationVisibility(false, true);
+    renderLookupMatches([]);
+  });
+}
+
+// ============================================================================
+// 7. ENREGISTREMENT DE L'INSCRIPTION / DU RENOUVELLEMENT
+// ============================================================================
+const inscriptionForm = document.getElementById("inscriptionForm");
+const formStatusEl = document.getElementById("formStatus");
+
+if (inscriptionForm) {
+  inscriptionForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    if (!hasSignature || !canvas) {
+      if (formStatusEl) {
+        formStatusEl.textContent = "Veuillez apposer une signature avant de valider.";
+        formStatusEl.className = "status-msg err";
+      }
+      return;
+    }
+
+    const activites = [...document.querySelectorAll('input[name="activites"]:checked')].map(
+      (cb) => cb.value
+    );
+
+    const dobValue = document.getElementById("dateNaissance")?.value || "";
+    const estMineur = isMinorForSeason2027(dobValue);
+    const isEfvSelected = activites.some((a) => a.toLowerCase().includes("efv"));
+    const showQuestionnaireJeune = Boolean(estMineur && isEfvSelected);
+
+    const isRenewal = typeInscriptionEl?.value === "Renouvellement";
+    const canValidateUnchanged = Boolean(isRenewal && matchedDossierLoaded);
+
+    const autorisationParentale = estMineur
+      ? {
+          activitesEncadrees: getOuiNonGroupValue("efvAuthActivites", "OUI"),
+          soinsUrgence: getOuiNonGroupValue("efvAuthSoins", "OUI"),
+          trajetAutonome: getOuiNonGroupValue("efvAuthTrajetAutonome", "NON"),
+          vehiculeEncadrant: getOuiNonGroupValue("efvAuthVehiculeEncadrant", "OUI"),
+          honneurSanteReglements: getOuiNonGroupValue("efvHonneurSanteReglements", "OUI")
+        }
+      : null;
+
+    const questionnaireSanteJeune = showQuestionnaireJeune
+      ? {
+          resultat: document.getElementById("qSanteReponses")?.value || "",
+          attestationHonneur: getOuiNonGroupValue("qSanteAttestationHonneur", "OUI")
+        }
+      : null;
+
+    const payload = {
+      typeInscription: typeInscriptionEl?.value || "Nouvelle adhésion",
+      numLicence: document.getElementById("numLicence")?.value?.trim() || "",
+      validationSansModification: Boolean(
+        canValidateUnchanged && validationSansModificationEl?.checked
+      ),
+      nom: document.getElementById("nom")?.value?.trim() || "",
+      prenom: document.getElementById("prenom")?.value?.trim() || "",
+      dateNaissance: dobValue,
+      estMineur,
+      efvMineur: showQuestionnaireJeune,
+      email: document.getElementById("email")?.value?.trim() || "",
+      telephone: document.getElementById("telephone")?.value?.trim() || "",
+      adresse: document.getElementById("adresse")?.value?.trim() || "",
+      codePostal: document.getElementById("codePostal")?.value?.trim() || "",
+      ville: document.getElementById("ville")?.value?.trim() || "",
+      activites,
+      formuleCotisation: formuleCotisationEl?.value || "",
+      formuleBraquet: formuleBraquetEl?.value || "PB",
+      modePaiement: document.getElementById("modePaiement")?.value || "Virement",
+      abonnementRevue: Boolean(abonnementRevueEl?.checked),
+      montantTotal: montantTotalEl?.value || "0,00 €",
+      rep1Nom: document.getElementById("rep1Nom")?.value?.trim() || "",
+      rep1Prenom: document.getElementById("rep1Prenom")?.value?.trim() || "",
+      rep1DateNaissance: document.getElementById("rep1DateNaissance")?.value || "",
+      autorisationParentale,
+      questionnaireSanteJeune,
+      questionnaireSanteAdulte: !estMineur
+        ? Boolean(questionnaireSanteAdulteEl?.checked)
+        : false,
+      noticeAssureur: getOuiNonGroupValue("noticeAssureur", "OUI"),
+      honorabilite: getOuiNonGroupValue("honorabilite", "OUI"),
+      droitImage: getOuiNonGroupValue("droitImage", "OUI"),
+      respectCodeStatuts: getOuiNonGroupValue("respectCodeStatuts", "OUI"),
+      respectReglement: getOuiNonGroupValue("respectReglement", "OUI"),
+      commCoordonnees: getOuiNonGroupValue("commCoordonnees", "OUI"),
+      faitA: document.getElementById("faitA")?.value?.trim() || "Saint-Laurent-Nouan",
+      faitLe: document.getElementById("faitLe")?.value || new Date().toISOString().slice(0, 10),
+      signatureDataUrl: canvas.toDataURL("image/png"),
+      createdAt: serverTimestamp()
+    };
+
+    const submitBtn = document.getElementById("btnSubmitInscription");
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+      if (db) {
+        await addDoc(collection(db, COLLECTION_NAME), payload);
+      } else {
+        const localList = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
+        localList.push({
+          id: "local_" + Date.now(),
+          ...payload,
+          createdAt: new Date().toISOString()
+        });
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(localList));
+      }
+
+      if (formStatusEl) {
+        formStatusEl.textContent = "Inscription 2027 enregistrée avec succès.";
+        formStatusEl.className = "status-msg ok";
+      }
+
+      inscriptionForm.reset();
+      setOuiNonGroupValue("efvAuthActivites", "OUI");
+      setOuiNonGroupValue("efvAuthSoins", "OUI");
+      setOuiNonGroupValue("efvAuthTrajetAutonome", "NON");
+      setOuiNonGroupValue("efvAuthVehiculeEncadrant", "OUI");
+      setOuiNonGroupValue("efvHonneurSanteReglements", "OUI");
+      setOuiNonGroupValue("qSanteAttestationHonneur", "OUI");
+      setOuiNonGroupValue("noticeAssureur", "OUI");
+      setOuiNonGroupValue("honorabilite", "OUI");
+      setOuiNonGroupValue("droitImage", "OUI");
+      setOuiNonGroupValue("respectCodeStatuts", "OUI");
+      setOuiNonGroupValue("respectReglement", "OUI");
+      setOuiNonGroupValue("commCoordonnees", "OUI");
+
+      if (faitLeEl) faitLeEl.value = new Date().toISOString().slice(0, 10);
+      if (ctx && canvas) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        hasSignature = false;
+      }
+      matchedDossierLoaded = false;
+      if (lookupStatusEl) lookupStatusEl.textContent = "";
+      renderLookupMatches([]);
+      setValidationSansModificationVisibility(false, true);
+      syncRenewalLookupVisibility();
+      syncMinorAndHealthSections();
+      updateTotalMontant();
+    } catch (err) {
+      console.error("Erreur enregistrement inscription :", err);
+      if (formStatusEl) {
+        formStatusEl.textContent = "Erreur lors de l'enregistrement : " + err.message;
+        formStatusEl.className = "status-msg err";
+      }
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
+    }
+  });
+}
