@@ -13,12 +13,12 @@
         <span class="badge-ffvelo">CCRV41</span>
         <div>
           <h1>CCRV41 — Espace Bureau (Saison 2027)</h1>
-          <p>Consultation des dossiers, filtres, détail des autorisations/santé & export Excel</p>
+          <p>Consultation des dossiers, suivi des paiements, filtres & export Excel</p>
         </div>
       </div>
       <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
         <button type="button" id="btnLockAdmin" class="btn btn-outline">🔒 Verrouiller</button>
-        <a href="index.html" class="btn btn-outline" style="text-decoration:none;">← Formulaire d'inscription</a>
+        <a href="index.html" id="btnBackToForm" class="btn btn-outline" style="text-decoration:none;">← Formulaire d'inscription</a>
       </div>
     </div>
   </header>
@@ -29,7 +29,9 @@
       <div class="admin-toolbar">
         <div>
           <h2 style="margin:0; font-size:1.25rem; color:var(--primary);">Dossiers d'inscription & renouvellement</h2>
-          <p class="hint" style="margin:0.2rem 0 0;">Suivi des adhérents, pratiques, formules, montants et déclarations.</p>
+          <p class="hint" style="margin:0.2rem 0 0;">
+            Ligne verte = inscription la plus récente pour un même inscrit • Badge vert = dossier validé complètement (paiement reçu) • Badge bleu/ambre = suivi chèque banque.
+          </p>
         </div>
         <div style="display:flex; gap:0.6rem; align-items:center; flex-wrap:wrap;">
           <button type="button" id="btnRefresh" class="btn btn-outline">Actualiser</button>
@@ -49,8 +51,8 @@
           <div class="value" id="statEfv">0</div>
         </div>
         <div class="stat-card">
-          <div class="label">Renouvellements</div>
-          <div class="value" id="statRenouvellement">0</div>
+          <div class="label">Validés complètement</div>
+          <div class="value" id="statValides">0</div>
         </div>
         <div class="stat-card">
           <div class="label">Total cotisations</div>
@@ -73,16 +75,18 @@
           </select>
         </div>
         <div>
-          <label for="filterEfv">Périmètre EFV</label>
-          <select id="filterEfv">
+          <label for="filterPaiement">État paiement / validation</label>
+          <select id="filterPaiement">
             <option value="ALL">Tous les dossiers</option>
-            <option value="EFV">EFV uniquement</option>
-            <option value="NON_EFV">Hors EFV</option>
+            <option value="VALIDE">Validés complètement (paiement reçu)</option>
+            <option value="EN_ATTENTE">En attente de paiement reçu</option>
+            <option value="CHEQUE_A_POSER">Chèques reçus à poser à la banque</option>
+            <option value="CHEQUE_POSE">Chèques posés à la banque</option>
           </select>
         </div>
       </div>
 
-      <!-- Tableau principal (11 colonnes alignées avec admin.js) -->
+      <!-- Tableau principal -->
       <div class="table-responsive">
         <table class="data-table" id="inscriptionsTable">
           <thead>
@@ -92,11 +96,11 @@
               <th>N° Licence</th>
               <th>Adhérent</th>
               <th>Âge / Statut</th>
-              <th>Pratiques (Gravel / Cyclo / VTT / EFV)</th>
+              <th>Pratiques</th>
               <th>Formule & Braquet</th>
               <th>Montant</th>
-              <th>Santé & Autorisations</th>
-              <th>Engagements (OUI/NON)</th>
+              <th>Paiement & Validation</th>
+              <th>Santé & Engagements</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -110,10 +114,11 @@
     </section>
   </main>
 
-  <!-- Modale de consultation détaillée d'un dossier -->
+  <!-- Modale de consultation et modification du paiement d'un dossier -->
   <div id="detailModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:60; align-items:center; justify-content:center; padding:1rem;">
-    <div style="background:#ffffff; border-radius:16px; max-width:760px; width:100%; max-height:88vh; overflow-y:auto; padding:1.5rem; box-shadow:0 20px 45px rgba(15,23,42,0.25); position:relative;">
-      <div style="display:flex; justify-content:flex-end; margin-bottom:0.5rem;">
+    <div style="background:#ffffff; border-radius:16px; max-width:780px; width:100%; max-height:88vh; overflow-y:auto; padding:1.5rem; box-shadow:0 20px 45px rgba(15,23,42,0.25); position:relative;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+        <span class="badge-ffvelo">Suivi du dossier</span>
         <button type="button" id="btnCloseModal" class="btn btn-outline">Fermer ✕</button>
       </div>
       <div id="detailModalBody"></div>
