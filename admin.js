@@ -31,21 +31,15 @@ if (sessionStorage.getItem(ADMIN_SESSION_KEY) !== "1") {
   }
 }
 
-const btnLockAdminEl = document.getElementById("btnLockAdmin");
-if (btnLockAdminEl) {
-  btnLockAdminEl.addEventListener("click", (e) => {
-    e.preventDefault();
-    returnToPublicForm();
-  });
-}
+document.getElementById("btnLockAdmin")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  returnToPublicForm();
+});
 
-const btnBackToFormEl = document.getElementById("btnBackToForm");
-if (btnBackToFormEl) {
-  btnBackToFormEl.addEventListener("click", (e) => {
-    e.preventDefault();
-    returnToPublicForm();
-  });
-}
+document.getElementById("btnBackToForm")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  returnToPublicForm();
+});
 
 // ============================================================================
 // 1. CONFIGURATION FIREBASE & COUPON ASSURANCE ORIGINAL
@@ -67,7 +61,6 @@ const PDF_LIB_CDN_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-li
 
 const INSURANCE_PDF_URL = "./declaration-licencie-2027.pdf";
 const CLUB_NAME_LABEL = "CCRV41 — Saint-Laurent-Nouan";
-// Passez à true temporairement pour imprimer une grille (x, y) si vous voulez affiner au millimètre
 const PDF_CALIBRATION_GRID = false;
 
 let db = null;
@@ -104,7 +97,7 @@ const detailBodyEl = document.getElementById("detailModalBody");
 const btnCloseModalEl = document.getElementById("btnCloseModal");
 
 // ============================================================================
-// 3. UTILITAIRES : PAIEMENT, VALIDATION, SUPPRESSION & INSCRIPTION PLUS RÉCENTE
+// 3. UTILITAIRES : PAIEMENT, SUPPRESSION, DÉDUPLICATION & PLUS RÉCENTE
 // ============================================================================
 function getDeletedIdsSet() {
   try {
@@ -175,10 +168,6 @@ function computeLatestByAdherent(items) {
   return latestIds;
 }
 
-/**
- * Nettoie les doublons dans localStorage en conservant uniquement la ligne
- * la plus récente pour chaque inscrit (et en excluant les IDs supprimés).
- */
 function deduplicateLocalStorageInscriptions(deletedIds = new Set()) {
   try {
     const raw = JSON.parse(localStorage.getItem(LOCAL_STORAGE_KEY) || "[]");
@@ -707,7 +696,7 @@ function getFilteredInscriptions() {
 }
 
 // ============================================================================
-// 6. AFFICHAGE TABLEAU, MISE À JOUR PAIEMENT, PDF & SUPPRESSION DÉFINITIVE
+// 6. AFFICHAGE TABLEAU, MISE À JOUR PAIEMENT, PDF & SUPPRESSION
 // ============================================================================
 function renderTable(rows) {
   if (!tbodyEl) return;
@@ -787,7 +776,7 @@ function renderTable(rows) {
       const id = btn.dataset.id;
       const found = allInscriptions.find((x) => x.id === id);
       const label = found ? `${found.nom || ""} ${found.prenom || ""}`.trim() : id;
-      if (!confirm(`Supprimer définitivement le dossier de ${label} ?`)) return;
+      if (!confirm(`Supprimer le dossier de ${label} ?`)) return;
 
       btn.disabled = true;
       try {
@@ -809,7 +798,7 @@ function renderTable(rows) {
         renderTable(getFilteredInscriptions());
 
         if (adminStatusEl) {
-          adminStatusEl.textContent = `Dossier supprimé définitivement (${label}).`;
+          adminStatusEl.textContent = `Dossier supprimé (${label}).`;
           adminStatusEl.className = "status-msg ok";
         }
       } catch (err) {
@@ -1143,4 +1132,3 @@ if (btnExportXlsxEl) {
 }
 
 loadInscriptions();
-```[cite: 2]
