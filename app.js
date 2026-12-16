@@ -22,12 +22,14 @@ const firebaseConfig = {
 const COLLECTION_NAME = "inscriptions_2027";
 const IMPORTED_COLLECTION_NAME = "adherents_importes";
 const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
+const DELETED_IDS_KEY = "ccrv41_deleted_ids_2027";
 const IMPORT_XLSX_FILENAME = "Prise de licence 2027.xlsx";
 const IMPORT_XLSX_URL = `./${encodeURI(IMPORT_XLSX_FILENAME)}`;
 const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
 
 const ADMIN_ACCESS_CODE = "CCRV41-2027";
 const ADMIN_SESSION_KEY = "ccrv41_admin_unlocked";
+const ADMIN_PAGE_URL = new URL("admin.html", window.location.href).href;
 
 let db = null;
 try {
@@ -205,7 +207,7 @@ if (btnClearSignature && canvas && ctx) {
 }
 
 // ============================================================================
-// 5. ÉTATS DYNAMIQUES (RECHERCHE, TARIFS, MINEUR / EFV, VALIDATION SANS MODIF)
+// 5. ÉTATS DYNAMIQUES (RECHERCHE, TARIFS, PAIEMENT, MINEUR / EFV)
 // ============================================================================
 const typeInscriptionEl = document.getElementById("typeInscription");
 const numLicenceInputEl = document.getElementById("numLicence");
@@ -227,6 +229,15 @@ const dateNaissanceEl = document.getElementById("dateNaissance");
 const chkActiviteEfvEl = document.getElementById("chkActiviteEfv");
 const formuleCotisationEl = document.getElementById("formuleCotisation");
 const formuleBraquetEl = document.getElementById("formuleBraquet");
+const modePaiementEl = document.getElementById("modePaiement");
+const paiementVirementBoxEl = document.getElementById("paiementVirementBox");
+const paiementChequeBoxEl = document.getElementById("paiementChequeBox");
+const paiementEspecesBoxEl = document.getElementById("paiementEspecesBox");
+const virementRecuEl = document.getElementById("virementRecu");
+const chequeRecuEl = document.getElementById("chequeRecu");
+const chequePoseBanqueEl = document.getElementById("chequePoseBanque");
+const especesRecuEl = document.getElementById("especesRecu");
+
 const abonnementRevueEl = document.getElementById("abonnementRevue");
 const montantTotalEl = document.getElementById("montantTotal");
 const tarifsTableBodyEl = document.getElementById("tarifsTableBody");
@@ -242,6 +253,24 @@ let matchedDossierLoaded = false;
 if (faitLeEl && !faitLeEl.value) {
   faitLeEl.value = new Date().toISOString().slice(0, 10);
 }
+
+function syncPaymentStatusBoxes() {
+  const mode = modePaiementEl?.value || "Virement";
+  if (paiementVirementBoxEl) {
+    paiementVirementBoxEl.style.display = mode === "Virement" ? "flex" : "none";
+  }
+  if (paiementChequeBoxEl) {
+    paiementChequeBoxEl.style.display = mode === "Chèque" ? "flex" : "none";
+  }
+  if (paiementEspecesBoxEl) {
+    paiementEspecesBoxEl.style.display = mode === "Espèces" ? "flex" : "none";
+  }
+}
+
+if (modePaiementEl) {
+  modePaiementEl.addEventListener("change", syncPaymentStatusBoxes);
+}
+syncPaymentStatusBoxes();
 
 function setValidationSansModificationVisibility(visible, uncheck = true) {
   const shouldShow = Boolean(visible && typeInscriptionEl?.value === "Renouvellement");
@@ -604,15 +633,25 @@ function getDossierTimestamp(d) {
   return 0;
 }
 
+function getDeletedIdsSet() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(DELETED_IDS_KEY) || "[]");
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
 async function fetchAllCandidateDossiers() {
+  const deletedIds = getDeletedIdsSet();
   const records = [];
 
   if (Array.isArray(uploadedXlsxRecords) && uploadedXlsxRecords.length > 0) {
-    records.push(...uploadedXlsxRecords);
+    records.push(...uploadedXlsxRecords.filter((r) => !deletedIds.has(r.id)));
   } else {
     const serverRows = await loadServerXlsxIfAvailable();
     if (Array.isArray(serverRows) && serverRows.length > 0) {
-      records.push(...serverRows);
+      records.push(...serverRows.filter((r) => !deletedIds.has(r.id)));
     }
   }
 
@@ -630,17 +669,21 @@ async function fetchAllCandidateDossiers() {
 
     if (inscriptionsSnap) {
       inscriptionsSnap.docs.forEach((docSnap) => {
-        records.push(
-          normalizeRecordFields({ id: docSnap.id, ...docSnap.data() }, "Inscription 2027")
-        );
+        if (!deletedIds.has(docSnap.id)) {
+          records.push(
+            normalizeRecordFields({ id: docSnap.id, ...docSnap.data() }, "Inscription 2027")
+          );
+        }
       });
     }
 
     if (importedSnap) {
       importedSnap.docs.forEach((docSnap) => {
-        records.push(
-          normalizeRecordFields({ id: docSnap.id, ...docSnap.data() }, "Base importée")
-        );
+        if (!deletedIds.has(docSnap.id)) {
+          records.push(
+            normalizeRecordFields({ id: docSnap.id, ...docSnap.data() }, "Base importée")
+          );
+        }
       });
     }
   }
@@ -650,7 +693,7 @@ async function fetchAllCandidateDossiers() {
     if (Array.isArray(localList)) {
       const existingIds = new Set(records.map((r) => r.id));
       localList.forEach((item) => {
-        if (!existingIds.has(item.id)) {
+        if (!existingIds.has(item.id) && !deletedIds.has(item.id)) {
           records.push(normalizeRecordFields(item, "Local"));
         }
       });
@@ -694,6 +737,12 @@ function fillFormFromDossier(d) {
   setSelectValueIfExists("formuleCotisation", d.formuleCotisation);
   setSelectValueIfExists("formuleBraquet", d.formuleBraquet || "PB");
   setSelectValueIfExists("modePaiement", d.modePaiement || "Virement");
+  syncPaymentStatusBoxes();
+
+  if (virementRecuEl) virementRecuEl.checked = Boolean(d.virementRecu);
+  if (chequeRecuEl) chequeRecuEl.checked = Boolean(d.chequeRecu);
+  if (chequePoseBanqueEl) chequePoseBanqueEl.checked = Boolean(d.chequePoseBanque);
+  if (especesRecuEl) especesRecuEl.checked = Boolean(d.especesRecu);
 
   const revueEl = document.getElementById("abonnementRevue");
   if (revueEl) revueEl.checked = Boolean(d.abonnementRevue);
@@ -739,6 +788,7 @@ function fillFormFromDossier(d) {
 
   matchedDossierLoaded = true;
   setValidationSansModificationVisibility(true, true);
+  syncLookupBoxVisibility();
   syncMinorAndHealthSections();
   updateTotalMontant();
 }
@@ -947,7 +997,11 @@ if (inscriptionForm) {
       activites,
       formuleCotisation: formuleCotisationEl?.value || "",
       formuleBraquet: formuleBraquetEl?.value || "PB",
-      modePaiement: document.getElementById("modePaiement")?.value || "Virement",
+      modePaiement: modePaiementEl?.value || "Virement",
+      virementRecu: Boolean(virementRecuEl?.checked),
+      chequeRecu: Boolean(chequeRecuEl?.checked),
+      chequePoseBanque: Boolean(chequePoseBanqueEl?.checked),
+      especesRecu: Boolean(especesRecuEl?.checked),
       abonnementRevue: Boolean(abonnementRevueEl?.checked),
       montantTotal: montantTotalEl?.value || "0,00 €",
       rep1Nom: document.getElementById("rep1Nom")?.value?.trim() || "",
@@ -1015,6 +1069,7 @@ if (inscriptionForm) {
       renderLookupMatches([]);
       setValidationSansModificationVisibility(false, true);
       syncLookupBoxVisibility();
+      syncPaymentStatusBoxes();
       syncMinorAndHealthSections();
       updateTotalMontant();
     } catch (err) {
@@ -1030,7 +1085,7 @@ if (inscriptionForm) {
 }
 
 // ============================================================================
-// 8. VERROUILLAGE DE L'ACCÈS À L'ESPACE BUREAU
+// 8. VERROUILLAGE DE L'ACCÈS DIRECT À L'ESPACE BUREAU
 // ============================================================================
 const btnOpenAdminEl = document.getElementById("btnOpenAdmin");
 const adminPinModalEl = document.getElementById("adminPinModal");
@@ -1055,7 +1110,7 @@ function verifyAdminPin() {
   const entered = (adminPinInputEl?.value || "").trim();
   if (entered === ADMIN_ACCESS_CODE) {
     sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
-    window.location.href = "admin.html";
+    window.location.assign(ADMIN_PAGE_URL);
   } else {
     if (adminPinErrorEl) adminPinErrorEl.textContent = "Code incorrect. Veuillez réessayer.";
     if (adminPinInputEl) {
@@ -1066,12 +1121,9 @@ function verifyAdminPin() {
 }
 
 if (btnOpenAdminEl) {
-  btnOpenAdminEl.addEventListener("click", () => {
-    if (sessionStorage.getItem(ADMIN_SESSION_KEY) === "1") {
-      window.location.href = "admin.html";
-    } else {
-      openAdminPinModal();
-    }
+  btnOpenAdminEl.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAdminPinModal();
   });
 }
 
