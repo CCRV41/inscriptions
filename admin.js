@@ -8,6 +8,31 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
+// 0. VÉRIFICATION D'ACCÈS ESPACE BUREAU
+// ============================================================================
+const ADMIN_ACCESS_CODE = "CCRV41-2027";
+const ADMIN_SESSION_KEY = "ccrv41_admin_unlocked";
+
+if (sessionStorage.getItem(ADMIN_SESSION_KEY) !== "1") {
+  const saisie = window.prompt("Accès Espace Bureau — Veuillez saisir le code :");
+  if (saisie === ADMIN_ACCESS_CODE) {
+    sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+  } else {
+    alert("Code incorrect. Redirection vers l'espace public.");
+    window.location.replace("index.html");
+    throw new Error("Accès refusé à l'Espace Bureau.");
+  }
+}
+
+const btnLockAdminEl = document.getElementById("btnLockAdmin");
+if (btnLockAdminEl) {
+  btnLockAdminEl.addEventListener("click", () => {
+    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    window.location.href = "index.html";
+  });
+}
+
+// ============================================================================
 // 1. CONFIGURATION FIREBASE
 // ============================================================================
 const firebaseConfig = {
@@ -397,7 +422,10 @@ function ensureXlsxLoaded() {
     script.src = XLSX_CDN_URL;
     script.async = true;
     script.dataset.xlsxLoader = "1";
-    script.onload = () => resolve(window.XLSX);
+    script.onload = () => {
+      if (window.XLSX) resolve(window.XLSX);
+      else reject(new Error("SheetJS indisponible après chargement."));
+    };
     script.onerror = () => reject(new Error("Échec du chargement de SheetJS."));
     document.head.appendChild(script);
   });
