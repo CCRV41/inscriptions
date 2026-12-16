@@ -398,7 +398,7 @@ function getHealthAndEngagementsSummary(item) {
 }
 
 // ============================================================================
-// 4. REPORT SUR LE COUPON "declaration-licencie-2027.pdf" (COORDONNÉES CALÉES)
+// 4. REPORT SUR LE COUPON "declaration-licencie-2027.pdf"
 // ============================================================================
 async function ensurePdfLibLoaded() {
   if (window.PDFLib) return window.PDFLib;
@@ -416,27 +416,27 @@ const COUPON_FIELD_MAP = {
   jeSoussigne: { x: 115, y: 503, size: 9, bold: true },
   soussigneJJ: { x: 81, y: 484, size: 8.5 },
   soussigneMM: { x: 116, y: 484, size: 8.5 },
-  soussigneAAAA: { x: 148, y: 484, size: 8.5 },
+  soussigneAAAA: { x: 142, y: 484, size: 8.5 },
 
   mineurNomPrenom: { x: 215, y: 460, size: 9, bold: true },
   mineurJJ: { x: 81, y: 440, size: 8.5 },
   mineurMM: { x: 116, y: 440, size: 8.5 },
-  mineurAAAA: { x: 148, y: 440, size: 8.5 },
+  mineurAAAA: { x: 142, y: 440, size: 8.5 },
 
-  nomClub: { x: 215, y: 421, size: 8.5, bold: true },
+  nomClub: { x: 235, y: 426, size: 8.5, bold: true },
 
-  chkNoticePriseConnaissance: { x: 52.5, y: 378, size: 8 },
-  chkNoticeInteretGaranties: { x: 52.5, y: 351, size: 8 },
-  chkChoixFormule: { x: 52.5, y: 311, size: 8 },
+  chkNoticePriseConnaissance: { x: 56, y: 378, size: 8 },
+  chkNoticeInteretGaranties: { x: 56, y: 351, size: 8 },
+  chkChoixFormule: { x: 56, y: 311, size: 8 },
 
   chkMB: { x: 178.5, y: 311, size: 8 },
   chkPB: { x: 247.5, y: 311, size: 8 },
   chkGB: { x: 316.5, y: 311, size: 8 },
 
-  chkAucuneOption: { x: 316.5, y: 269, size: 8 },
+  chkAucuneOption: { x: 316.5, y: 284, size: 8 },
 
-  faitA: { x: 78, y: 232, size: 8.5 },
-  faitLe: { x: 268, y: 232, size: 8.5 },
+  faitA: { x: 78, y: 256, size: 8.5 },
+  faitLe: { x: 268, y: 256, size: 8.5 },
 
   signatureBox: { x: 65, y: 202, width: 170, height: 24 }
 };
