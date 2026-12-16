@@ -59,7 +59,6 @@ const DELETED_IDS_KEY = "ccrv41_deleted_ids_2027";
 const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
 const PDF_LIB_CDN_URL = "https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js";
 
-// Fond de plan PNG haute définition (A4 portrait conseillé : ex. 2480x3508 px à 300 DPI)
 const BACKGROUND_PNG_CANDIDATES = [
   "./declaration-licencie-2027-hd.png",
   "./declaration-licencie-2027.png"
@@ -67,7 +66,6 @@ const BACKGROUND_PNG_CANDIDATES = [
 const CLUB_NAME_LABEL = "CCRV41 - Saint-Laurent-Nouan";
 const PDF_CALIBRATION_GRID = false;
 
-// Format A4 standard en points PDF (595.28 x 841.89 pt)
 const A4_WIDTH = 595.28;
 const A4_HEIGHT = 841.89;
 
@@ -365,10 +363,6 @@ function formatFrDateString(isoOrDate) {
   return String(isoOrDate);
 }
 
-/**
- * Décompose une date (AAAA-MM-JJ, JJ/MM/AAAA ou timestamp/Date) en { jj, mm, aaaa }
- * sans aucun caractère "/" afin d'alimenter séparément chaque case.
- */
 function splitDatePartsWithoutSlash(isoOrDate) {
   if (!isoOrDate) return { jj: "", mm: "", aaaa: "" };
   const raw = String(isoOrDate).trim();
@@ -463,34 +457,30 @@ async function fetchBackgroundPngBytes() {
   );
 }
 
-/**
- * Coordonnées sur page A4 (595.28 x 841.89 pt, origine en bas à gauche).
- * Les dates sont placées par cases séparées (JJ, MM, AAAA) sans slash "/".
- */
 const COUPON_FIELD_MAP = {
-  jeSoussigne: { x: 115, y: 503, size: 9.5, bold: true },
+  jeSoussigne: { x: 115, y: 506, size: 9.5, bold: true },
   soussigneJJ: { x: 81, y: 484, size: 9 },
   soussigneMM: { x: 116, y: 484, size: 9 },
   soussigneAAAA: { x: 145, y: 484, size: 9 },
 
-  mineurNomPrenom: { x: 215, y: 460, size: 9.5, bold: true },
+  mineurNomPrenom: { x: 215, y: 462, size: 9.5, bold: true },
   mineurJJ: { x: 81, y: 440, size: 9 },
   mineurMM: { x: 116, y: 440, size: 9 },
   mineurAAAA: { x: 145, y: 440, size: 9 },
 
   nomClub: { x: 235, y: 426, size: 9, bold: true },
 
-  chkNoticePriseConnaissance: { x: 56, y: 378, size: 8.5 },
-  chkNoticeInteretGaranties: { x: 56, y: 351, size: 8.5 },
-  chkChoixFormule: { x: 56, y: 311, size: 8.5 },
+  chkNoticePriseConnaissance: { x: 56, y: 381.5, size: 8.5 },
+  chkNoticeInteretGaranties: { x: 56, y: 354.5, size: 8.5 },
+  chkChoixFormule: { x: 56, y: 314.5, size: 8.5 },
 
-  chkMB: { x: 178.5, y: 311, size: 8.5 },
-  chkPB: { x: 247.5, y: 311, size: 8.5 },
-  chkGB: { x: 316.5, y: 311, size: 8.5 },
+  chkMB: { x: 178.5, y: 314.5, size: 8.5 },
+  chkPB: { x: 244.5, y: 314.5, size: 8.5 },
+  chkGB: { x: 316.5, y: 314.5, size: 8.5 },
 
-  chkAucuneOption: { x: 316.5, y: 284, size: 8.5 },
+  chkAucuneOption: { x: 316.5, y: 287.5, size: 8.5 },
 
-  faitA: { x: 78, y: 256, size: 9 },
+  faitA: { x: 78, y: 259, size: 9 },
   faitLeJJ: { x: 266, y: 256, size: 9 },
   faitLeMM: { x: 294, y: 256, size: 9 },
   faitLeAAAA: { x: 322, y: 256, size: 9 },
