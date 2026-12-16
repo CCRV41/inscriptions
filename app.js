@@ -8,7 +8,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // ============================================================================
-// 1. CONFIGURATION FIREBASE & FICHIER D'IMPORT EXCEL
+// 1. CONFIGURATION FIREBASE, FICHIER D'IMPORT EXCEL & CODE ESPACE BUREAU
 // ============================================================================
 const firebaseConfig = {
   apiKey: "AIzaSyCHvplXYUaCI3_vTEOgXX3CDamDoixT96o",
@@ -25,6 +25,9 @@ const LOCAL_STORAGE_KEY = "ccrv41_adherents_demo";
 const IMPORT_XLSX_FILENAME = "Prise de licence 2027.xlsx";
 const IMPORT_XLSX_URL = `./${encodeURI(IMPORT_XLSX_FILENAME)}`;
 const XLSX_CDN_URL = "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js";
+
+const ADMIN_ACCESS_CODE = "CCRV41-2027";
+const ADMIN_SESSION_KEY = "ccrv41_admin_unlocked";
 
 let db = null;
 try {
@@ -1023,5 +1026,76 @@ if (inscriptionForm) {
     } finally {
       if (submitBtn) submitBtn.disabled = false;
     }
+  });
+}
+
+// ============================================================================
+// 8. VERROUILLAGE DE L'ACCÈS À L'ESPACE BUREAU
+// ============================================================================
+const btnOpenAdminEl = document.getElementById("btnOpenAdmin");
+const adminPinModalEl = document.getElementById("adminPinModal");
+const adminPinInputEl = document.getElementById("adminPinInput");
+const adminPinErrorEl = document.getElementById("adminPinError");
+const btnCancelAdminPinEl = document.getElementById("btnCancelAdminPin");
+const btnValidateAdminPinEl = document.getElementById("btnValidateAdminPin");
+
+function openAdminPinModal() {
+  if (!adminPinModalEl) return;
+  if (adminPinInputEl) adminPinInputEl.value = "";
+  if (adminPinErrorEl) adminPinErrorEl.textContent = "";
+  adminPinModalEl.style.display = "flex";
+  setTimeout(() => adminPinInputEl?.focus(), 50);
+}
+
+function closeAdminPinModal() {
+  if (adminPinModalEl) adminPinModalEl.style.display = "none";
+}
+
+function verifyAdminPin() {
+  const entered = (adminPinInputEl?.value || "").trim();
+  if (entered === ADMIN_ACCESS_CODE) {
+    sessionStorage.setItem(ADMIN_SESSION_KEY, "1");
+    window.location.href = "admin.html";
+  } else {
+    if (adminPinErrorEl) adminPinErrorEl.textContent = "Code incorrect. Veuillez réessayer.";
+    if (adminPinInputEl) {
+      adminPinInputEl.value = "";
+      adminPinInputEl.focus();
+    }
+  }
+}
+
+if (btnOpenAdminEl) {
+  btnOpenAdminEl.addEventListener("click", () => {
+    if (sessionStorage.getItem(ADMIN_SESSION_KEY) === "1") {
+      window.location.href = "admin.html";
+    } else {
+      openAdminPinModal();
+    }
+  });
+}
+
+if (btnCancelAdminPinEl) {
+  btnCancelAdminPinEl.addEventListener("click", closeAdminPinModal);
+}
+
+if (btnValidateAdminPinEl) {
+  btnValidateAdminPinEl.addEventListener("click", verifyAdminPin);
+}
+
+if (adminPinInputEl) {
+  adminPinInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      verifyAdminPin();
+    } else if (e.key === "Escape") {
+      closeAdminPinModal();
+    }
+  });
+}
+
+if (adminPinModalEl) {
+  adminPinModalEl.addEventListener("click", (e) => {
+    if (e.target === adminPinModalEl) closeAdminPinModal();
   });
 }
